@@ -2,6 +2,10 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
+/* one broken element must never kill the whole panel */
+const safe = (label, fn, ...a) => {
+  try { fn(...a); } catch (e) { console.warn("panel: " + label + " skipped:", e && e.message); }
+};
 /* Persian digits built from codepoints (safe against editor mangling) */
 const FA = Array.from({ length: 10 }, (_, i) => String.fromCharCode(0x06f0 + i));
 const fa = (n) => String(n ?? "").replace(/\d/g, (d) => FA[+d]);
@@ -49,6 +53,7 @@ function setNum(el, v) {
 /* ── filter chips ── */
 function renderChips(projects) {
   const box = $("projectFilters");
+  if (!box) return;
   const counts = new Map();
   projects.forEach((p) => counts.set(p.status_key, (counts.get(p.status_key) || 0) + 1));
   const order = [...counts.keys()];
@@ -75,7 +80,7 @@ function visibleProjects(projects) {
 function renderProjects(projects) {
   const shown = visibleProjects(projects);
   renderChips(projects);
-  $("projCount").textContent = `${fa(projects.length)} ${T.proj}` +
+  const pc = $("projCount"); if (pc) pc.textContent = `${fa(projects.length)} ${T.proj}` +
     (shown.length !== projects.length ? ` · ${fa(shown.length)} نمایش` : "");
 
   if (!projects.length) {
@@ -117,18 +122,24 @@ function renderProjects(projects) {
 /* ── next deadline ── */
 function renderNext(d) {
   const nd = d.next_deadline, box = $("nextDeadline");
+  if (!box) return;
   if (nd) {
     const days = nd.deadline_meta.days;
-    $("ndDays").innerHTML = days === 0
+    const daysEl = $("ndDays");
+    if (daysEl) daysEl.innerHTML = days === 0
       ? `<span>${T.today}</span>`
       : `${fa(days)}<small>${T.daysWord}</small>`;
-    box.querySelector(".nd-title").innerHTML = `${nd.type.emoji} ${esc(nd.title)}`;
-    box.querySelector(".nd-when").innerHTML =
+    const ttl = box.querySelector(".nd-title");
+    if (ttl) ttl.innerHTML = `${nd.type.emoji} ${esc(nd.title)}`;
+    const whn = box.querySelector(".nd-when");
+    if (whn) whn.innerHTML =
       `<bdi>${esc(nd.deadline)}</bdi> · <span class="tone-${nd.deadline_meta.tone}">${esc(nd.deadline_meta.label)}</span>`;
   } else {
-    $("ndDays").textContent = "✓";
-    box.querySelector(".nd-title").textContent = T.calm;
-    box.querySelector(".nd-when").textContent = T.noNear;
+    const daysEl = $("ndDays"); if (daysEl) daysEl.textContent = "✓";
+    const ttl = box.querySelector(".nd-title");
+    if (ttl) ttl.textContent = T.calm;
+    const whn = box.querySelector(".nd-when");
+    if (whn) whn.textContent = T.noNear;
   }
 }
 
@@ -151,7 +162,7 @@ function renderTasks(tasks) {
 /* ── team ── */
 const AV = ["", "c-pnk", "c-amb", "c-grn"];
 function renderTeam(team) {
-  $("teamCount").textContent = `${fa(team.length)} ${T.member}`;
+  const tc = $("teamCount"); if (tc) tc.textContent = `${fa(team.length)} ${T.member}`;
   $("teamList").innerHTML = team.map((m, i) => {
     const pct = m.total ? Math.round(100 * m.done_tasks / m.total) : 0;
     return `
@@ -190,20 +201,22 @@ function renderActivity(acts) {
 
 /* ── master render ── */
 function render(d) {
-  setNum($("stProjects"), d.stats.projects);
-  setNum($("stTasks"), d.stats.tasks);
-  setNum($("stTasksDone"), d.stats.tasks_done);
-  setNum($("stDueSoon"), d.stats.due_soon ?? 0);
-  setNum($("stOverdue"), d.stats.overdue ?? 0);
-  setNum($("stMembers"), d.stats.members);
-  setNum($("stIdeas"), d.stats.ideas);
-  $("updatedAt").textContent = d.updated_at_disp || d.updated_at || "—";
-  renderNext(d);
-  renderProjects(d.projects);
-  renderTasks(d.tasks);
-  renderTeam(d.team);
-  renderIdeas(d.ideas);
-  renderActivity(d.activity);
+  safe("stats", () => {
+    setNum($("stProjects"), d.stats.projects);
+    setNum($("stTasks"), d.stats.tasks);
+    setNum($("stTasksDone"), d.stats.tasks_done);
+    setNum($("stDueSoon"), d.stats.due_soon ?? 0);
+    setNum($("stOverdue"), d.stats.overdue ?? 0);
+    setNum($("stMembers"), d.stats.members);
+    setNum($("stIdeas"), d.stats.ideas);
+  });
+  safe("clock", () => { const el = $("updatedAt"); if (el) el.textContent = d.updated_at_disp || d.updated_at || "—"; });
+  safe("next-deadline", () => renderNext(d));
+  safe("projects", () => renderProjects(d.projects || []));
+  safe("tasks", () => renderTasks(d.tasks || []));
+  safe("team", () => renderTeam(d.team || []));
+  safe("ideas", () => renderIdeas(d.ideas || []));
+  safe("activity", () => renderActivity(d.activity || []));
 }
 
 /* ── loading + auto refresh ── */
@@ -217,10 +230,10 @@ async function load(manual) {
     clearTimeout(to);
     if (!res.ok) throw new Error("HTTP " + res.status);
     render(await res.json());
-    $("netErr").hidden = true;
+    const ne = $("netErr"); if (ne) ne.hidden = true;
   } catch (e) {
     console.error("dashboard load failed", e);
-    $("netErr").hidden = false;
+    const ne = $("netErr"); if (ne) ne.hidden = false;
   } finally {
     if (manual) setTimeout(() => btn.classList.remove("spin"), 450);
     state.countdown = 30;
@@ -228,12 +241,12 @@ async function load(manual) {
 }
 
 function bind() {
-  $("refreshBtn").addEventListener("click", () => load(true));
-  $("searchBox").addEventListener("input", (e) => {
-    state.q = e.target.value;
-    load0();
-  });
-  $("projectFilters").addEventListener("click", (e) => {
+  const rb = $("refreshBtn");
+  if (rb) rb.addEventListener("click", () => load(true));
+  const sb = $("searchBox");
+  if (sb) sb.addEventListener("input", (e) => { state.q = e.target.value; load0(); });
+  const pf = $("projectFilters");
+  if (pf) pf.addEventListener("click", (e) => {
     const b = e.target.closest(".chip");
     if (!b) return;
     state.filter = b.dataset.f;

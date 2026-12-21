@@ -47,8 +47,8 @@ def _deadline_meta(iso: str | None) -> dict:
     return {"days": d, "label": jdate.fa_num(f"{d} روز مونده"), "tone": "muted"}
 
 
-@app.get("/api/dashboard")
-def api_dashboard() -> dict:
+@app.get("/api/dashboard", response_model=None)
+def api_dashboard() -> dict:  # actually returns JSONResponse (no-store)
     projects = []
     for p in db.list_projects():
         tasks = db.list_tasks(project_id=p["id"])
@@ -136,7 +136,7 @@ def api_dashboard() -> dict:
          and p["deadline_meta"]["days"] >= 0),
         key=lambda p: p["deadline_meta"]["days"],
     )
-    return {
+    payload = {
         "stats": s,
         "projects": projects,
         "team": team,
@@ -147,11 +147,29 @@ def api_dashboard() -> dict:
         "updated_at": datetime.utcnow().isoformat(timespec="seconds"),
         "updated_at_disp": _fmt_at(datetime.utcnow().isoformat(timespec="seconds")),
     }
+    return JSONResponse(payload, headers={"Cache-Control": "no-store"})
+
+
+def _assets_version() -> str:
+    """Content+time hash of static assets → bust stale browser caches on deploy."""
+    import hashlib
+    h = hashlib.md5()
+    for f in ("css/style.css", "js/app.js"):
+        try:
+            p = BASE / "static" / f
+            h.update(p.read_bytes())
+        except OSError:
+            pass
+    return h.hexdigest()[:10]
 
 
 @app.get("/", response_class=HTMLResponse)
 def index() -> HTMLResponse:
-    return HTMLResponse((BASE / "templates" / "index.html").read_text(encoding="utf-8"))
+    html = (BASE / "templates" / "index.html").read_text(encoding="utf-8")
+    v = _assets_version()
+    html = (html.replace("/static/css/style.css", f"/static/css/style.css?v={v}")
+                .replace("/static/js/app.js", f"/static/js/app.js?v={v}"))
+    return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
 
 @app.head("/", include_in_schema=False)

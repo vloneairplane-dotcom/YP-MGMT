@@ -48,9 +48,39 @@ ok("stats extended", {"overdue", "due_soon"} <= d["stats"].keys(), d["stats"])
 ok("updated_at_disp jalali stamp", "/" in d["updated_at_disp"], d["updated_at_disp"])
 ok("next_deadline present", d["next_deadline"] and d["next_deadline"]["deadline_meta"]["days"] == 1, d["next_deadline"])
 
+# cache-busting contract
+html = r.text
+ok("assets are version-queried in html", "/static/js/app.js?v=" in html and "/static/css/style.css?v=" in html)
+ok("html served no-cache", r.headers.get("cache-control") == "no-cache", r.headers.get("cache-control"))
+api_r = cl.get("/api/dashboard")
+ok("api served no-store", api_r.headers.get("cache-control") == "no-store")
+ok("no-cache meta fallback", 'http-equiv="Cache-Control"' in html)
+
+# browser-level jsdom suite (node) if the sandbox has it
+import shutil, subprocess as sp, json as _json, tempfile as _tf
+node = shutil.which("node")
+nm = None
+if node:
+    for cand in (os.path.join(ROOT, ".tmp-ui"), "/tmp"):
+        if os.path.isdir(os.path.join(cand, "node_modules", "jsdom")):
+            nm = cand
+            break
+if node and nm and os.path.exists(os.path.join(ROOT, "tests", "panel_ui.mjs")):
+    with open(os.path.join(nm, "api.json"), "w", encoding="utf-8") as fh:
+        _json.dump(d, fh, ensure_ascii=False)
+    shutil.copyfile(os.path.join(ROOT, "tests", "panel_ui.mjs"),
+                    os.path.join(nm, "panel_ui.run.mjs"))  # ESM needs jsdom nearby
+    proc = sp.run([node, os.path.join(nm, "panel_ui.run.mjs"), nm],
+                  capture_output=True, text=True, timeout=180, cwd=nm,
+                  env={**os.environ, "PANEL_ROOT": ROOT})
+    tailout = (proc.stdout or "").strip().splitlines()[-1:] or [""]
+    ok("jsdom UI suite (clicks/search/cache-fallback)", tailout[0] == "ALL UI TESTS PASS",
+       (proc.stdout or "")[-300:] + (proc.stderr or "")[-200:])
+else:
+    print("SKIP jsdom suite (node/jsdom unavailable)")
+
 # JS↔HTML id contract
 js = open(os.path.join(ROOT, "dashboard/static/js/app.js"), encoding="utf-8").read()
-html = r.text
 ids_used = set(re.findall(r'\$\("([\w]+)"\)', js)) | set(re.findall(r'getElementById\("([\w]+)"\)', js))
 ids_have = set(re.findall(r'id="([\w]+)"', html))
 missing = ids_used - ids_have
