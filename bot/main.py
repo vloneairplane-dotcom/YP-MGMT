@@ -228,9 +228,24 @@ def build_app() -> Application:
 
     app.add_handler(CallbackQueryHandler(_stale_cb))
 
-    # ---- graceful error logging (e.g. HTML parse hiccups from odd user text)
+    # ---- graceful error logging (e.g. HTML parse hiccups from odd user text).
+    # A button that silently does nothing is the worst possible outcome — the
+    # user just thinks the bot is broken — so every failure answers the press
+    # with a visible alert and points back to /start instead of vanishing.
     async def _on_error(update, context):
-        logger.warning("Update failed: %s", context.error)
+        logger.error("Update failed: %s", context.error, exc_info=context.error)
+        try:
+            query = getattr(update, "callback_query", None) if update else None
+            if query:
+                await query.answer(
+                    "⚠️ یه چیزی خراب شد — دوباره امتحان کن یا /start بزن.", show_alert=True)
+                return
+            msg = getattr(update, "effective_message", None) if update else None
+            if msg:
+                await msg.reply_text(
+                    "⚠️ یه چیزی خراب شد — /start بزن تا منوی تازه بیاد.")
+        except Exception:  # never let the recovery path explode
+            logger.debug("error recovery failed", exc_info=True)
 
     app.add_error_handler(_on_error)
 

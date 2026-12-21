@@ -120,7 +120,10 @@ async def main():
     ok("allowed group: bot replies", "sendMessage" in out)
 
     out = await feed(mk_cb(bot, STRANGER, OTHER_GROUP, "group", "menu:main"), "stale cb in wrong group")
-    ok("wrong group callbacks silent", out == [], str(out))
+    # was: total silence (the "button does nothing" complaint). Now the press is
+    # answered with the group id so the manager can fix GROUP_CHAT_ID.
+    ok("wrong group callback answers with a diagnostic alert",
+       out == ["answerCallbackQuery"], str(out))
 
     print("== factory reset ==")
     for t in ("tasks", "projects", "ideas", "activity", "reminders"):

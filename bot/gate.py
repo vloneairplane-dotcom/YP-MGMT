@@ -61,11 +61,24 @@ async def message_gate(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
 
 async def callback_gate(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Never leave a press unanswered: a spinning button with no feedback is
+    indistinguishable from a dead bot. A wrong GROUP_CHAT_ID used to do exactly
+    that to every button in the group, so an unauthorised group now says so."""
     ok, kind = allowed(update)
     if ok:
         return
     _note_blocked(update)
     query = update.callback_query
-    if query and kind == "private":
-        await query.answer("🔐 این ربات فقط توی گروه کاری فعاله", show_alert=True)
+    if query:
+        try:
+            if kind == "private":
+                await query.answer("🔐 این ربات فقط توی گروه کاری فعاله", show_alert=True)
+            else:
+                await query.answer(
+                    f"⛔ این گروه برای ربات باز نیست.\n"
+                    f"آیدی این گروه: {update.effective_chat.id}\n"
+                    "ادمین باید GROUP_CHAT_ID رو روی همین عدد بذاره.",
+                    show_alert=True)
+        except Exception:
+            logger.debug("gate answer failed", exc_info=True)
     raise ApplicationHandlerStop

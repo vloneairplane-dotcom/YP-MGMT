@@ -83,6 +83,18 @@ ROLE_APPROVED_DM = (
 )
 ROLE_DENIED_DM = "🙅 درخواست منیجر این بار رد شد — جزئیات رو از مالک بپرس."
 REFUSE_SELF_ADMIN = "🔐 نقش <b>ادمین/منیجر</b> رو فقط مالک ربات می‌تونه بده — از منوی نقش «🙋 درخواست» رو بزن."
+# an owner tapping a working role would strip their own admin power — and then
+# every manager button "disappears" from their point of view. Never allow that
+# by accident; role changes for the owner go through the admin panel instead.
+REFUSE_SELF_DEMOTE_ALERT = "👑 تو مالک رباتی — نقش ادمین رو با یک کلیک از خودت نمی‌گیری."
+REFUSE_SELF_DEMOTE = (
+    "👑 <b>مالک ربات</b> همیشه <b>ادمین</b> می‌مونه.\n"
+    f"{HAIR}\n"
+    "انتخاب نقش کاری (خواننده/پرودیوسر/دیزاینر) دسترسی مدیریلت رو پاک می‌کنه،\n"
+    "برای همین اینجا اجازه نداره.\n"
+    "─\n"
+    "اگه واقعاً می‌خوای نقشت رو عوض کنی: <b>🛠 پنل ادمین ← 👥 اعضا ← انتصاب نقش</b>."
+)
 
 # ─────────────────────────── main menu ───────────────────────────
 MAIN_MENU = (
@@ -119,6 +131,11 @@ HELP = (
 
 # ─────────────────────────── projects ───────────────────────────
 PROJECT_LIST_HEADER = f"📁 <b>پروژه‌های استودیو</b>\n{HAIR}"
+PROJECT_EMPTY = (
+    "📁 <b>هنوز پروژه‌ای نیست</b>\n"
+    f"{HAIR}\n"
+    "اولین پروژه استودیو رو بساز: اسم، نوع، ددلاین و تسک‌ها 🚀"
+)
 PROJECT_NEW_TITLE = "✨ <b>پروژهٔ تازه</b> — اسم پروژه رو بنویس:"
 PROJECT_ASKED_TYPE = "🎚️ نوع پروژه رو انتخاب کن:"
 PROJECT_ASKED_DESC = "📝 توضیح کوتاه (یا «-» برای رد):"

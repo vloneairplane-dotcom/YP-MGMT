@@ -156,9 +156,13 @@ async def new_task_assign(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     query = update.callback_query
     if not query:
         return T_ASSIGN
-    await query.answer()
     user = user_of(update, context)
-    _, _, pid, uid = (query.data or "").split(":")
+    parts = (query.data or "").split(":")
+    if len(parts) != 4 or not parts[3].isdigit():
+        await query.answer("🕳️ این دکمه قدیمیه — یه بار /start بزن.", show_alert=True)
+        return T_ASSIGN
+    await query.answer()
+    pid, uid = parts[2], parts[3]
     if user:
         _tdraft.setdefault(user["tg_id"], {})["assignee_id"] = int(uid)
     await query.edit_message_text("🎯 اولویت تسک؟",
@@ -170,9 +174,13 @@ async def new_task_prio(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
     query = update.callback_query
     if not query:
         return T_PRIO
-    await query.answer()
     user = user_of(update, context)
-    _, _, pid, prio = (query.data or "").split(":")
+    parts = (query.data or "").split(":")
+    if len(parts) != 4:
+        await query.answer("🕳️ این دکمه قدیمیه — یه بار /start بزن.", show_alert=True)
+        return T_PRIO
+    await query.answer()
+    pid, prio = parts[2], parts[3]
     if user:
         _tdraft.setdefault(user["tg_id"], {})["priority"] = prio
     await query.edit_message_text(

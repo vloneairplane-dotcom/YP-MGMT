@@ -24,20 +24,27 @@ _draft: dict[int, dict] = {}
 
 # ----------------------------------------------------------------- list
 async def show_projects(update: Update, context: ContextTypes.DEFAULT_TYPE,
-                        edit: bool = False) -> None:
+                        edit: bool = False, page: int | None = None) -> None:
+    user = user_of(update, context)
     projects = db.list_projects()
+    pages = max(1, -(-len(projects) // kb.PAGE))
+    if page is None:
+        page = int(context.user_data.get("plist_page") or 0)
+    page = min(max(0, page), pages - 1)
+    context.user_data["plist_page"] = page
+
     if not projects:
-        text = "📁 هنوز پروژه‌ای ثبت نشده.\nاولین پروژه رو بساز 👇"
+        text = texts.PROJECT_EMPTY
     else:
-        lines = [texts.PROJECT_LIST_HEADER]
-        for p in projects[:15]:
+        head = texts.PROJECT_LIST_HEADER
+        if pages > 1:
+            head += f"\n📄 صفحهٔ {fa_num(page + 1)} از {fa_num(pages)} · {fa_num(len(projects))} پروژه"
+        lines = [head]
+        for p in projects[page * kb.PAGE:(page + 1) * kb.PAGE]:
             lines.append(texts.project_card_short(p))
             lines.append(f"   {deadline_badge(p['deadline'])}")
         text = "\n".join(lines)
-    if page is None:
-        page = int(context.user_data.get("plist_page") or 0)
-    context.user_data["plist_page"] = max(0, page)
-    markup = kb.projects_list(projects, context.user_data["plist_page"], is_manager(user))
+    markup = kb.projects_list(projects, page, is_manager(user))
     if edit and update.callback_query:
         await update.callback_query.edit_message_text(text, reply_markup=markup)
     elif update.effective_message:

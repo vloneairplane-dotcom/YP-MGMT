@@ -29,6 +29,11 @@ async def role_router(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
     # ---- self-service roles
     if action in ("artist", "producer", "designer"):
+        if is_owner:
+            await query.answer(texts.REFUSE_SELF_DEMOTE_ALERT, show_alert=True)
+            await query.edit_message_text(texts.REFUSE_SELF_DEMOTE,
+                                         reply_markup=kb.back("menu:main"))
+            return
         db.set_role(user["tg_id"], action)
         db.log_activity(user["id"], "role", f"نقش {ROLES[action]['label']} انتخاب شد")
         await query.answer("✅ نقش ثبت شد")
