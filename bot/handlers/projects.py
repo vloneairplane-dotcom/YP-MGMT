@@ -34,7 +34,10 @@ async def show_projects(update: Update, context: ContextTypes.DEFAULT_TYPE,
             lines.append(texts.project_card_short(p))
             lines.append(f"   {deadline_badge(p['deadline'])}")
         text = "\n".join(lines)
-    markup = kb.projects_list(projects)
+    if page is None:
+        page = int(context.user_data.get("plist_page") or 0)
+    context.user_data["plist_page"] = max(0, page)
+    markup = kb.projects_list(projects, context.user_data["plist_page"], is_manager(user))
     if edit and update.callback_query:
         await update.callback_query.edit_message_text(text, reply_markup=markup)
     elif update.effective_message:
@@ -53,12 +56,12 @@ async def project_view(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         return
     tasks = db.list_tasks(project_id=pid)
     done = sum(1 for t in tasks if t["status"] == "done")
-    text = texts.project_detail(p, tasks)
+    text = texts.project_detail(p, tasks, db.files_summary(pid))
     text += f"\n─────────────────────\n{progress_bar(done, len(tasks))} {done}/{len(tasks)} تسک انجام‌شده"
     text += f"\n🕐 {deadline_badge(p['deadline'])}"
     user = user_of(update, context)
     await query.edit_message_text(
-        text, reply_markup=kb.project_detail(pid, is_manager(user)),
+        text, reply_markup=kb.project_detail(pid, is_manager(user), db.count_files(pid)),
     )
 
 
@@ -353,7 +356,7 @@ async def new_project_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE
     db.log_activity(user["id"], "project", f"پروژه «{d.get('title')}» ساخته شد")
     await query.edit_message_text(
         f"🎉 پروژه «{esc(d.get('title'))}» ساخته شد!\nحالا براش تسک تعریف کن 👇",
-        reply_markup=kb.project_detail(pid, True),
+        reply_markup=kb.project_detail(pid, True, db.count_files(pid)),
     )
     return ConversationHandler.END
 
@@ -405,3 +408,12 @@ async def project_nag_set(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     await query.answer("✅ یادآور دوره‌ای تنظیم شد")
     if p:
         await project_view(update, context)
+
+async def project_page(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """proj:pg:{n} — flip the projects list page."""
+    query = update.callback_query
+    if not query:
+        return
+    await query.answer()
+    n = int((query.data or "").split(":")[2])
+    await show_projects(update, context, edit=True, page=n)

@@ -72,6 +72,20 @@ CREATE TABLE IF NOT EXISTS reminders (
     sent_at TEXT NOT NULL,
     UNIQUE(project_id, task_id, kind)
 );
+
+CREATE TABLE IF NOT EXISTS files (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL,
+    category TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    file_id TEXT NOT NULL,
+    file_unique_id TEXT NOT NULL,
+    title TEXT DEFAULT '',
+    uploaded_by INTEGER,
+    vault_msg_id INTEGER,
+    created_at TEXT NOT NULL,
+    UNIQUE(project_id, file_unique_id)
+);
 """
 
 
@@ -336,6 +350,59 @@ def mark_reminded(project_id: int | None, task_id: int | None, kind: str) -> Non
 
 
 # ---------------------------------------------------------------- stats
+# ---------------------------------------------------------------- files (vault)
+def add_file(project_id: int, category: str, kind: str, file_id: str, file_unique_id: str,
+             title: str = "", uploaded_by: int | None = None) -> int | None:
+    """Store a project file; None if this exact file is already in the project."""
+    with get_db() as db:
+        cur = db.execute(
+            """INSERT OR IGNORE INTO files (project_id, category, kind, file_id,
+                                           file_unique_id, title, uploaded_by, created_at)
+               VALUES (?,?,?,?,?,?,?,?)""",
+            (project_id, category, kind, file_id, file_unique_id, title, uploaded_by, now()),
+        )
+        return int(cur.lastrowid) if cur.rowcount else None
+
+
+def get_file(fid: int) -> sqlite3.Row | None:
+    with get_db() as db:
+        return db.execute("SELECT * FROM files WHERE id=?", (fid,)).fetchone()
+
+
+def set_file_vault(fid: int, vault_msg_id: int | None) -> None:
+    if vault_msg_id is None:
+        return
+    with get_db() as db:
+        db.execute("UPDATE files SET vault_msg_id=? WHERE id=?", (vault_msg_id, fid))
+
+
+def list_files(project_id: int, category: str | None = None) -> list[sqlite3.Row]:
+    q = "SELECT f.*, u.full_name AS uploader_name FROM files f\n             LEFT JOIN users u ON u.id = f.uploaded_by WHERE f.project_id=?"
+    args: list = [project_id]
+    if category:
+        q += " AND f.category=?"
+        args.append(category)
+    q += " ORDER BY f.id DESC"
+    with get_db() as db:
+        return db.execute(q, args).fetchall()
+
+
+def count_files(project_id: int, category: str | None = None) -> int:
+    return len(list_files(project_id, category))
+
+
+def files_summary(project_id: int) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for r in list_files(project_id):
+        out[r["category"]] = out.get(r["category"], 0) + 1
+    return out
+
+
+def del_file(fid: int) -> None:
+    with get_db() as db:
+        db.execute("DELETE FROM files WHERE id=?", (fid,))
+
+
 def stats() -> dict:
     with get_db() as db:
         one = lambda q, *a: db.execute(q, a).fetchone()[0]  # noqa: E731
@@ -351,6 +418,7 @@ def stats() -> dict:
                    WHERE p.archived=0 AND t.status='done'"""),
             "members": one("SELECT COUNT(*) FROM users WHERE is_banned=0"),
             "ideas": one("SELECT COUNT(*) FROM ideas"),
+            "files": one("SELECT COUNT(*) FROM files"),
         }
 
 
@@ -358,7 +426,7 @@ def wipe_data() -> int:
     """Delete all projects/tasks/ideas/activity/reminders (members & roles stay)."""
     with get_db() as db:
         n = db.execute("SELECT COUNT(*) FROM projects").fetchone()[0]
-        for table in ("tasks", "projects", "ideas", "activity", "reminders"):
+        for table in ("files", "tasks", "projects", "ideas", "activity", "reminders"):
             db.execute(f"DELETE FROM {table}")
     return n
 
@@ -366,7 +434,7 @@ def wipe_data() -> int:
 def wipe_all() -> None:
     """Nuclear reset — every table including members and roles."""
     with get_db() as db:
-        for table in ("tasks", "projects", "ideas", "activity", "reminders", "users"):
+        for table in ("files", "tasks", "projects", "ideas", "activity", "reminders", "users"):
             db.execute(f"DELETE FROM {table}")
         db.execute("DELETE FROM sqlite_sequence")
 

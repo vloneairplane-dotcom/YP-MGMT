@@ -6,6 +6,8 @@ import logging
 import os
 import warnings
 
+from telegram import (BotCommand, BotCommandScopeChat,
+                      BotCommandScopeChatAdministrators)
 from telegram.constants import ParseMode
 from telegram.ext import (Application, CallbackQueryHandler, CommandHandler,
                           ConversationHandler, Defaults, MessageHandler,
@@ -17,8 +19,9 @@ from bot import database as db
 from bot import gate
 from bot import keyboards as kb
 from bot import texts
-from bot.config import ADMIN_IDS, BOT_TOKEN, DASH_PORT, GROUP_CHAT_ID
-from bot.handlers import admin, group, ideas, projects, roles, start, tasks
+from bot.config import (ADMIN_IDS, BOT_TOKEN, DASH_PORT, GROUP_CHAT_ID,
+                        WEBAPP_URL)
+from bot.handlers import admin, files, group, ideas, projects, roles, start, tasks
 from bot.services.reminders import check_deadlines
 from bot.utils import user_of
 
@@ -91,6 +94,56 @@ def wizard_conversation() -> ConversationHandler:
     )
 
 
+# ─────────────────────────── Telegram UI bootstrap ───────────────────────────
+_MEMBER_CMDS = [
+    BotCommand("start", "منوی اصلی"),
+    BotCommand("help", "راهنما"),
+    BotCommand("whoami", "نقش من"),
+    BotCommand("team", "اعضای تیم"),
+    BotCommand("tasks", "تسک‌های من"),
+    BotCommand("deadline", "ددلاین‌های نزدیک"),
+    BotCommand("idea", "یه ایده سریع"),
+    BotCommand("save", "بایگانی فایل (ریپلای روی فایل)"),
+    BotCommand("files", "فایل‌های پروژه"),
+]
+_MANAGER_CMDS = _MEMBER_CMDS + [
+    BotCommand("new_project", "پروژه جدید"),
+    BotCommand("backup", "بکاپ دیتابیس"),
+    BotCommand("restore", "بازگردانی بکاپ"),
+    BotCommand("wipe", "پاک‌سازی بورد"),
+    BotCommand("reset_all", "ریست کارخانه‌ای"),
+]
+
+
+async def setup_telegram_ui(context) -> None:
+    """Register command menus per scope, the menu button and descriptions.
+
+    Every call is independently guarded — Telegram being picky must never
+    crash the bot at startup."""
+    async def _safe(coro_fn, *a, **kw):
+        try:
+            await coro_fn(*a, **kw)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("telegram ui: %s failed: %s", getattr(coro_fn, "__name__", "call"), exc)
+
+    await _safe(context.bot.set_my_commands, _MEMBER_CMDS)
+    if GROUP_CHAT_ID:
+        await _safe(context.bot.set_my_commands, _MANAGER_CMDS,
+                    scope=BotCommandScopeChatAdministrators(chat_id=GROUP_CHAT_ID),
+                    language_code="fa")
+    for admin_id in ADMIN_IDS:
+        await _safe(context.bot.set_my_commands, _MANAGER_CMDS,
+                    scope=BotCommandScopeChat(chat_id=admin_id))
+    await _safe(context.bot.set_chat_menu_button)
+    await _safe(context.bot.set_my_description,
+                "دستیار مدیریت استودیو یه‌پسر — پروژه، تسک، فایل و ددلاین، به فارسی و شمسی. 🎧")
+    await _safe(context.bot.set_my_short_description, "پنل مدیریت تیم یه‌پسر 🎧")
+
+
+async def _post_init(application) -> None:
+    await setup_telegram_ui(application)
+
+
 def build_app() -> Application:
     if not BOT_TOKEN:
         raise RuntimeError("BOT_TOKEN تنظیم نشده — فایل .env رو از روی .env.example بساز.")
@@ -99,7 +152,8 @@ def build_app() -> Application:
     db.seed_demo()
 
     builder = (Application.builder().token(BOT_TOKEN)
-               .defaults(Defaults(parse_mode=ParseMode.HTML)))
+               .defaults(Defaults(parse_mode=ParseMode.HTML))
+               .post_init(_post_init))
     # Optional proxy for servers that can't reach api.telegram.org directly
     proxy = os.getenv("TELEGRAM_PROXY", "").strip()
     if proxy:
@@ -126,6 +180,8 @@ def build_app() -> Application:
     app.add_handler(CommandHandler("tasks", group.cmd_tasks))
     app.add_handler(CommandHandler("deadline", group.cmd_deadline))
     app.add_handler(CommandHandler("idea", group.cmd_idea))
+    app.add_handler(CommandHandler("save", files.cmd_save))
+    app.add_handler(CommandHandler("files", group.cmd_files))
     app.add_handler(CommandHandler("backup", admin.cmd_backup))
     app.add_handler(CommandHandler("wipe", admin.cmd_wipe))
     app.add_handler(CommandHandler("restore", admin.cmd_restore))
@@ -139,9 +195,11 @@ def build_app() -> Application:
     app.add_handler(CallbackQueryHandler(tasks.task_delete, pattern=r"^task:del:"))
     app.add_handler(CallbackQueryHandler(tasks.task_view, pattern=r"^task:view:"))
     app.add_handler(CallbackQueryHandler(tasks.show_project_tasks, pattern=r"^task:list:"))
+    app.add_handler(CallbackQueryHandler(files.files_router, pattern=r"^pf:"))
     app.add_handler(CallbackQueryHandler(admin.admin_router, pattern=r"^admin:"))
     app.add_handler(CallbackQueryHandler(roles.role_router, pattern=r"^role:"))
     app.add_handler(CallbackQueryHandler(ideas.idea_router, pattern=r"^idea:"))
+    app.add_handler(CallbackQueryHandler(projects.project_page, pattern=r"^proj:pg:"))
     app.add_handler(CallbackQueryHandler(projects.project_view, pattern=r"^proj:view:"))
     app.add_handler(CallbackQueryHandler(projects.project_next_status, pattern=r"^proj:next:"))
     app.add_handler(CallbackQueryHandler(projects.project_status_menu, pattern=r"^proj:status:"))
@@ -156,6 +214,9 @@ def build_app() -> Application:
     # ---- free text (broadcast mode etc.) + backup restore files
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, group.broadcast_text))
     app.add_handler(MessageHandler(filters.Document.ALL, admin.restore_doc))
+    app.add_handler(MessageHandler(
+        filters.AUDIO | filters.VOICE | filters.VIDEO | filters.VIDEO_NOTE
+        | filters.PHOTO | filters.Document.ALL, files.receive_file))
 
     # ---- catch-all: a callback no handler matched (e.g. a stale button pressed
     # after a re-deploy wiped conversation state) — tell the user, never silence

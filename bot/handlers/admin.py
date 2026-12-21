@@ -169,9 +169,9 @@ async def show_admin(update: Update, context: ContextTypes.DEFAULT_TYPE,
         "مدیریت اعضا، آمار، آرشیو و اعلان‌ها"
     )
     if edit and update.callback_query:
-        await update.callback_query.edit_message_text(text, reply_markup=kb.admin_menu())
+        await update.callback_query.edit_message_text(text, reply_markup=kb.admin_menu(user_of(update, context) and user_of(update, context)["tg_id"] in ADMIN_IDS))
     elif update.effective_message:
-        await update.effective_message.reply_text(text, reply_markup=kb.admin_menu())
+        await update.effective_message.reply_text(text, reply_markup=kb.admin_menu(user_of(update, context) and user_of(update, context)["tg_id"] in ADMIN_IDS))
 
 
 async def admin_router(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -192,7 +192,7 @@ async def admin_router(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         lines = [texts.STATS_HEADER]
         lines.append(f"📁 پروژه‌ی فعال: <b>{s['projects']}</b> (تمام‌شده: {s['projects_done']})")
         lines.append(f"🧩 تسک: <b>{s['tasks']}</b> (انجام‌شده: {s['tasks_done']})")
-        lines.append(f"👥 عضو: <b>{s['members']}</b> | 💡 ایده ثبت‌شده: <b>{s['ideas']}</b>")
+        lines.append(f"👥 عضو: <b>{s['members']}</b> | 💡 ایده: <b>{s['ideas']}</b> | 🗂 فایل: <b>{s.get('files', 0)}</b>")
         lines.append("─────────────────────\n📂 وضعیت پروژه‌ها:")
         from bot.config import PROJECT_STATUSES as PS
         counter: dict[str, int] = {}
@@ -226,13 +226,20 @@ async def admin_router(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             f"📅 عضویت: {texts.fmt_dt(u['joined_at'])}\n\n"
             "نقش جدید رو انتخاب کن:"
         )
-        await query.edit_message_text(text, reply_markup=kb.member_role_pick(uid))
+        await query.edit_message_text(text, reply_markup=kb.member_role_pick(uid, user["tg_id"] in ADMIN_IDS))
 
     elif action == "setrole":
         uid, role = int(data[2]), data[3]
         changed = False
+        is_owner = user["tg_id"] in ADMIN_IDS
+        if role in ("manager", "admin") and not is_owner:
+            await query.answer("👑 انتصاب منیجر/ادمین فقط با مالک رباته", show_alert=True)
+            return
+        u = db.get_user_by_id(uid)
+        if u and u["tg_id"] in ADMIN_IDS and not is_owner:
+            await query.answer("🚫 نمی‌شه مالک ربات رو تغییر داد", show_alert=True)
+            return
         if role in ROLES:
-            u = db.get_user_by_id(uid)
             if u:
                 db.set_role(u["tg_id"], role)
                 db.log_activity(user["id"] if user else None, "admin",
@@ -276,6 +283,16 @@ async def admin_router(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     elif action == "backup":
         await _send_backup(query, query.message)
         await query.answer("💾 بکاپ برات ارسال شد")
+
+    elif action == "restore":
+        context.user_data["restore_pending"] = True
+        await query.answer()
+        await query.edit_message_text(
+            "📦 <b>حالت بازگردانی فعال شد</b>\n─────────────────────\n"
+            "فایل بکاپ (`.db`) که با /backup گرفتی رو همین‌جا بفرست.\n"
+            "اول سالم بودنش چک می‌شه، بعد جایگزین دیتابیس فعال می‌شه.\n"
+            "⚠️ دیتای فعلی با نام `.pre-restore` نگه داشته می‌شه.",
+            reply_markup=kb.back("menu:admin"))
 
     elif action == "reset_go":
         if user["tg_id"] not in ADMIN_IDS:

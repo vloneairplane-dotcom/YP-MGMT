@@ -35,6 +35,20 @@ async def cmd_deadline(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     await show_deadlines(update, context)
 
 
+async def cmd_files(update, context) -> None:
+    """/files — vault of the most recently active project (or a picker)."""
+    from bot import database as db, keyboards as kb, texts as _t
+    m = update.effective_message
+    if not m:
+        return
+    projects = db.list_projects()
+    if not projects:
+        await m.reply_text("📁 هنوز پروژه‌ای نیست — با «➕ پروژه جدید» بساز.")
+        return
+    counts = {p["id"]: db.count_files(p["id"]) for p in projects}
+    await m.reply_text(_t.VAULT_PICK_PROJECT, reply_markup=kb.project_picker(projects, "pf:home", counts))
+
+
 async def cmd_idea(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user = user_of(update, context)
     if not update.effective_message:

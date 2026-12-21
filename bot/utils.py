@@ -18,14 +18,22 @@ def esc(value) -> str:
 
 
 def user_of(update: Update, context: ContextTypes.DEFAULT_TYPE) -> dict | None:
-    """Upsert and return the DB user for the current Telegram user."""
+    """Upsert and return the DB user for the current Telegram user.
+
+    Identities listed in ADMIN_IDS are automatically promoted to the
+    «admin» role the first time the bot sees them."""
     tg_user = update.effective_user
     if not tg_user:
         return None
-    row = db.upsert_user(
+    from bot.config import ADMIN_IDS
+    admin_ids = context.bot_data.get("admin_ids") or ADMIN_IDS
+    row = dict(db.upsert_user(
         tg_user.id, tg_user.full_name, tg_user.username,
-        is_admin=tg_user.id in context.bot_data.get("admin_ids", set()),
-    )
+        is_admin=tg_user.id in admin_ids,
+    ))
+    if tg_user.id in admin_ids and not row.get("role"):
+        db.set_role(tg_user.id, "admin")
+        row["role"] = "admin"
     return dict(row)
 
 

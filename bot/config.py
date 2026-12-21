@@ -15,6 +15,8 @@ NAG_DEFAULT_DAYS = max(0, int(os.getenv("REMIND_EVERY_DAYS", "3") or 0))  # cycl
 GROUP_CHAT_ID = int(os.getenv("GROUP_CHAT_ID") or 0) or None
 # Render (and similar PaaS) inject PORT — honor it so the proxy can reach us
 DASH_PORT = int(os.getenv("PORT") or os.getenv("DASH_PORT", "8000"))
+WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip() or ""
+VAULT_CHAT_ID = int(os.getenv("VAULT_CHAT_ID") or 0) or None
 DEMO_SEED = os.getenv("DEMO_SEED", "0").strip().lower() in {"1", "true", "yes"}
 
 DB_PATH = BASE_DIR / os.getenv("DB_PATH", "data/yp_mgmt.db")
@@ -77,3 +79,18 @@ IDEA_CATEGORIES = {
     "release": {"label": "استراتژی ریلیز", "emoji": "📣"},
     "collab": {"label": "کالب و همکاری", "emoji": "🤝"},
 }
+
+
+# ---------- File vault ----------
+FILE_CATEGORIES = {
+    "beat": {"label": "بیت", "emoji": "🎹"},
+    "vocal": {"label": "وکال", "emoji": "🎤"},
+    "cover": {"label": "کاور و عکس", "emoji": "🎨"},
+    "mix": {"label": "میکس/مستر", "emoji": "🎚️"},
+    "mv": {"label": "ویدیو", "emoji": "🎬"},
+    "doc": {"label": "سند و متن", "emoji": "📄"},
+    "other": {"label": "متفرقه", "emoji": "📦"},
+}
+
+# which category each role works in most — starred first in pickers
+ROLE_FILE_CAT = {"producer": "beat", "artist": "vocal", "designer": "cover"}

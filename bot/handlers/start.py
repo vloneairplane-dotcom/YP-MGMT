@@ -7,7 +7,8 @@ from telegram.ext import ContextTypes
 from bot import database as db
 from bot import keyboards as kb
 from bot import texts
-from bot.utils import esc, role_badge, user_of
+from bot.config import ADMIN_IDS, WEBAPP_URL
+from bot.utils import esc, is_manager, role_badge, user_of
 
 
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -18,7 +19,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not user.get("role"):
         await update.effective_message.reply_text(
             texts.WELCOME.format(name=esc(first), brand=texts.BRAND),
-            reply_markup=kb.role_pick(),
+            reply_markup=kb.role_pick(owner=user["tg_id"] in ADMIN_IDS),
         )
         return
     await show_main_menu(update, context)
@@ -34,13 +35,17 @@ async def show_main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE,
     text = texts.MAIN_MENU.format(
         brand=texts.BRAND_FA, name=esc(first), role_badge=role_badge(user),
         projects=s["projects"], tasks=s["tasks"], tasks_done=s["tasks_done"],
-        members=s["members"], ideas=s["ideas"],
+        members=s["members"], ideas=s["ideas"], files=s.get("files", 0),
     )
+    chat = getattr(update, "effective_chat", None)
+    is_private = getattr(chat, "type", "") == "private"
+    menu = kb.main_menu(bool(user.get("role")), is_manager(user), WEBAPP_URL,
+                        is_private, s.get("files", 0))
     target = update.effective_message
     if edit and update.callback_query:
-        await update.callback_query.edit_message_text(text, reply_markup=kb.main_menu(bool(user.get("role"))))
+        await update.callback_query.edit_message_text(text, reply_markup=menu)
     elif target:
-        await target.reply_text(text, reply_markup=kb.main_menu(bool(user.get("role"))))
+        await target.reply_text(text, reply_markup=menu)
 
 
 async def menu_router(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -61,7 +66,7 @@ async def menu_router(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         name = esc(user["full_name"]) if user else "رفیق"
         await query.edit_message_text(
             texts.role_pick_text(name) + "\n\n" + texts.ROLES_DESC,
-            reply_markup=kb.role_pick(),
+            reply_markup=kb.role_pick(owner=bool(user and user["tg_id"] in ADMIN_IDS)),
         )
     elif action == "projects":
         from bot.handlers.projects import show_projects

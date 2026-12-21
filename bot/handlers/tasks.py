@@ -93,8 +93,15 @@ async def task_set_status(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     if status not in TASK_STATUSES:
         return
     tk = db.get_task(int(tid))
-    db.set_task_status(int(tid), status)
     user = user_of(update, context)
+    if not tk:
+        await query.answer("تسک پیدا نشد", show_alert=True)
+        return
+    if not (is_manager(user) or (user and tk["assignee_id"] == user["id"])):
+        await query.answer("🔒 فقط مسئول تسک یا منیجر می‌تونه وضعیت رو عوض کنه",
+                           show_alert=True)
+        return
+    db.set_task_status(int(tid), status)
     if tk:
         db.log_activity(user["id"] if user else None, "task",
                         f"تسک «{tk['title']}» → {TASK_STATUSES[status]['label']}")
