@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from bot import database as db
 from bot import jdate
-from bot.config import meta as en_meta
+from bot.config import SHOW_MEMBERS, meta as en_meta
 from bot.utils import days_left
 
 BASE = Path(__file__).resolve().parent
@@ -73,21 +73,44 @@ def api_dashboard() -> dict:  # actually returns JSONResponse (no-store)
             "overdue": late,
         })
 
+    # ---- crew: private by default (SHOW_MEMBERS=0 → the website never learns
+    #      who is in the team; the payload itself is stripped, not just hidden)
     team = []
-    for u in db.list_users():
-        role = en_meta("role", u["role"] or "")
-        my_tasks = db.list_tasks(assignee_id=u["id"])
-        team.append({
-            "name": u["full_name"],
-            "username": u["username"],
-            "role": role,
-            "role_key": u["role"] or "",
-            "is_admin": bool(u["is_admin"]),
-            "avatar": (u["full_name"] or "?").strip()[:1],
-            "total": len(my_tasks),
-            "open_tasks": sum(1 for t in my_tasks if t["status"] != "done"),
-            "done_tasks": sum(1 for t in my_tasks if t["status"] == "done"),
-        })
+    names: list[str] = []
+    if SHOW_MEMBERS:
+        for u in db.list_users():
+            my_tasks = db.list_tasks(assignee_id=u["id"])
+            team.append({
+                "name": u["full_name"],
+                "username": u["username"],
+                "role": en_meta("role", u["role"] or ""),
+                "role_key": u["role"] or "",
+                "is_admin": bool(u["is_admin"]),
+                "avatar": (u["full_name"] or "?").strip()[:1],
+                "total": len(my_tasks),
+                "open_tasks": sum(1 for t in my_tasks if t["status"] != "done"),
+                "done_tasks": sum(1 for t in my_tasks if t["status"] == "done"),
+            })
+
+    def redact(text: str | None) -> str:
+        """Scrub member identities out of any string that leaves the server.
+
+        Activity lines are free text like 'Task X assigned to Dana', so even with
+        the crew list off, names could leak through the feed.
+        """
+        out = text or ""
+        for needle in names:
+            if needle and len(needle) >= 3:
+                out = out.replace(needle, "•••")
+        return out
+
+    if not SHOW_MEMBERS:
+        with db.get_db() as conn:
+            for row in conn.execute("SELECT full_name, username FROM users"):
+                for needle in (row["username"], row["full_name"]):
+                    if needle:
+                        names.append(str(needle).lstrip("@"))
+        names.sort(key=len, reverse=True)
 
     task_rows = []
     for t in db.list_tasks()[:14]:
@@ -95,7 +118,7 @@ def api_dashboard() -> dict:  # actually returns JSONResponse (no-store)
             "id": t["id"],
             "title": t["title"],
             "project": t["project_title"],
-            "assignee": t["assignee_name"] or "—",
+            "assignee": (t["assignee_name"] or "—") if SHOW_MEMBERS else "",
             "status": en_meta("tstatus", t["status"]),
             "priority": en_meta("prio", t["priority"]),
             "deadline": _deadline_meta(t["deadline"]),
@@ -112,10 +135,12 @@ def api_dashboard() -> dict:  # actually returns JSONResponse (no-store)
     activity = []
     for a in db.recent_activity(10):
         activity.append({
-            "who": a["full_name"] or "System",
+            "who": ((a["full_name"] or "System") if SHOW_MEMBERS else "Crew"),
             "action": a["action"],
-            "detail": (a["detail_en"] if "detail_en" in a.keys() else "") or a["detail"],
-            "detail_fa": a["detail"],
+            "detail": redact((a["detail_en"] if "detail_en" in a.keys() else "") or a["detail"])
+                      if not SHOW_MEMBERS else
+                      ((a["detail_en"] if "detail_en" in a.keys() else "") or a["detail"]),
+            "detail_fa": a["detail"] if SHOW_MEMBERS else "",
             "at": a["created_at"],
             "at_disp": _fmt_at(a["created_at"]),
         })
@@ -141,6 +166,13 @@ def api_dashboard() -> dict:  # actually returns JSONResponse (no-store)
         "ideas": ideas,
         "activity": activity,
         "next_deadline": upcoming[0] if upcoming else None,
+        # nearest scheduled work — project names only, never people
+        "upcoming": [{
+            "id": u["id"], "title": u["title"], "type": u["type"],
+            "deadline": u["deadline"], "meta": u["deadline_meta"],
+            "progress": u["progress"], "open_tasks": u["open_tasks"],
+        } for u in upcoming[:6]],
+        "members_visible": bool(SHOW_MEMBERS),
         "updated_at": datetime.utcnow().isoformat(timespec="seconds"),
         "updated_at_disp": _fmt_at(datetime.utcnow().isoformat(timespec="seconds")),
     }

@@ -60,8 +60,22 @@ ok("stats filled (latin digits)", /^\d+$/.test(d.getElementById("stProjects").te
 }
 ok("chips rendered", d.querySelectorAll("#projectFilters .chip").length >= 2);
 ok("nd card filled", d.getElementById("ndDays").textContent.trim() !== "—");
-ok("tasks/ideas/activity/team non-empty",
-   ["taskList", "ideaList", "activityList", "teamList"].every((id) => d.getElementById(id).children.length > 0));
+ok("tasks/ideas/activity/upcoming non-empty",
+   ["taskList", "ideaList", "activityList", "deadlineList"].every((id) => d.getElementById(id).children.length > 0));
+{
+  // crew stays private: hidden list, Upcoming title, nobody rendered
+  const tl = d.getElementById("teamList");
+  ok("crew list stays hidden", tl.hidden === true && tl.children.length === 0);
+  ok("side card titled Upcoming", d.getElementById("sideTitle").textContent.includes("Upcoming"),
+     d.getElementById("sideTitle").textContent);
+  ok("side pill marks crew hidden", /Hidden/.test(d.getElementById("sidePill").textContent),
+     d.getElementById("sidePill").textContent);
+  const bodyText = [...d.querySelectorAll(".t-meta, .ac-who, .ac-detail")].map((e) => e.textContent).join(" ");
+  ok("no assignee rendered in tasks", !/👤/.test(bodyText));
+  ok("activity anonymised in DOM", !d.querySelector(".ac-who") ||
+     [...d.querySelectorAll(".ac-who")].every((e) => ["Crew", "System"].includes(e.textContent.trim())),
+     [...d.querySelectorAll(".ac-who")].map((e) => e.textContent.trim()));
+}
 
 /* chip click */
 const firstStatusChip = [...d.querySelectorAll("#projectFilters .chip")].find((c) => c.dataset.f !== "all");

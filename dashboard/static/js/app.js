@@ -32,6 +32,9 @@ const T = {
   proj: "projects",
   shown: "shown",
   member: "crew",
+  memberHidden: "Hidden",
+  upcoming: "Upcoming",
+  noUpcoming: "Nothing scheduled yet",
   all: "All",
   refresh: "Refresh",
   complete: "Complete",
@@ -162,7 +165,7 @@ function renderTasks(tasks) {
       <span class="t-emoji">${t.status.emoji}</span>
       <div class="t-body">
         <div class="t-title">${txt(t.title)}</div>
-        <div class="t-meta">📁 ${txt(t.project)} · 👤 ${txt(t.assignee)}</div>
+        <div class="t-meta">📁 ${txt(t.project)}${t.assignee ? ` · 👤 ${txt(t.assignee)}` : ""}</div>
       </div>
       <div class="t-right">
         <div><span class="prio-dot p-${esc(t.priority_key)}"></span>${esc(t.priority.label)}</div>
@@ -171,23 +174,48 @@ function renderTasks(tasks) {
     </li>`).join("") || `<li class="activity-item">${T.noTasks}</li>`;
 }
 
-/* ── crew ── */
+/* ── side card: crew is private by default → show upcoming deadlines instead ── */
 const AV = ["", "c-pnk", "c-amb", "c-grn"];
-function renderTeam(team) {
-  const tc = $("teamCount"); if (tc) tc.textContent = `${n(team.length)} ${T.member}`;
-  $("teamList").innerHTML = team.map((m, i) => {
-    const pct = m.total ? Math.round(100 * m.done_tasks / m.total) : 0;
-    return `
-    <li class="team-item">
-      <div class="avatar ${AV[i % AV.length]}">${txt(m.avatar)}</div>
-      <div>
-        <div class="tm-name">${m.is_admin ? "👑 " : ""}${txt(m.name)}</div>
-        <div class="tm-role">${esc(m.role.emoji)} ${esc(m.role.label)}${m.username ? " · @" + esc(m.username) : ""}</div>
-        <div class="tm-bar"><div class="bar" style="margin-top:5px"><i style="width:${pct}%"></i></div></div>
+function renderSide(d) {
+  const team = d.members_visible ? (d.team || []) : [];
+  const teamList = $("teamList"), dlList = $("deadlineList");
+  const title = $("sideTitle"), pill = $("sidePill");
+  if (teamList) teamList.hidden = !team.length;
+  if (dlList) dlList.hidden = Boolean(team.length);
+  if (title) title.textContent = team.length ? "👥 Crew" : "📅 Upcoming";
+
+  if (team.length) {
+    if (pill) pill.textContent = `${n(team.length)} ${T.member}`;
+    teamList.innerHTML = team.map((m, i) => {
+      const pct = m.total ? Math.round(100 * m.done_tasks / m.total) : 0;
+      return `
+      <li class="team-item">
+        <div class="avatar ${AV[i % AV.length]}">${txt(m.avatar)}</div>
+        <div>
+          <div class="tm-name">${m.is_admin ? "👑 " : ""}${txt(m.name)}</div>
+          <div class="tm-role">${esc(m.role.emoji)} ${esc(m.role.label)}${m.username ? " · @" + esc(m.username) : ""}</div>
+          <div class="tm-bar"><div class="bar" style="margin-top:5px"><i style="width:${pct}%"></i></div></div>
+        </div>
+        <div class="tm-tasks"><b>${n(m.open_tasks)}</b>${T.open} · ${n(m.done_tasks)} ✅</div>
+      </li>`;
+    }).join("");
+    return;
+  }
+
+  if (pill) pill.textContent = `${T.memberHidden} 🔒`;
+  const items = d.upcoming || [];
+  if (dlList) dlList.innerHTML = items.map((u) => `
+    <li class="deadline-item">
+      <span class="dl-emoji">${u.type.emoji}</span>
+      <div class="dl-mid">
+        <div class="dl-title">${txt(u.title)}</div>
+        <div class="dl-meta">${esc(u.type.label)} · 🧩 ${n(u.open_tasks)} ${T.open}</div>
       </div>
-      <div class="tm-tasks"><b>${n(m.open_tasks)}</b>${T.open} · ${n(m.done_tasks)} ✅</div>
-    </li>`;
-  }).join("") || `<li class="activity-item">${T.noTeam}</li>`;
+      <div class="dl-right tone-${u.meta.tone}">
+        <div class="dl-when">${txt(u.deadline)}</div>
+        <div class="dl-in">${esc(u.meta.label)}</div>
+      </div>
+    </li>`).join("") || `<li class="activity-item">${T.noUpcoming}</li>`;
 }
 
 /* ── ideas / activity ── */
@@ -226,7 +254,7 @@ function render(d) {
   safe("next-deadline", () => renderNext(d));
   safe("projects", () => renderProjects(d.projects || []));
   safe("tasks", () => renderTasks(d.tasks || []));
-  safe("team", () => renderTeam(d.team || []));
+  safe("side", () => renderSide(d));
   safe("ideas", () => renderIdeas(d.ideas || []));
   safe("activity", () => renderActivity(d.activity || []));
 }

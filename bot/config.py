@@ -18,6 +18,9 @@ DASH_PORT = int(os.getenv("PORT") or os.getenv("DASH_PORT", "8000"))
 WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip() or ""
 VAULT_CHAT_ID = int(os.getenv("VAULT_CHAT_ID") or 0) or None
 DEMO_SEED = os.getenv("DEMO_SEED", "0").strip().lower() in {"1", "true", "yes"}
+# Web panel privacy: crew identities (names, @usernames, avatar initials) stay
+# off the website unless you explicitly opt in. The Telegram group is unaffected.
+SHOW_MEMBERS = os.getenv("SHOW_MEMBERS", "0").strip().lower() in {"1", "true", "yes"}
 
 DB_PATH = BASE_DIR / os.getenv("DB_PATH", "data/yp_mgmt.db")
 

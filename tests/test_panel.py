@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Panel rebuild contract: API fields, DOM ids, static assets, empty-state payload."""
 from __future__ import annotations
-import os, re, sys, tempfile
+import json, os, re, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ["BOT_TOKEN"] = "999:T"
 os.environ["DB_PATH"] = os.path.join(tempfile.mkdtemp(), "p.db")
@@ -23,7 +23,9 @@ def iso(d): return (datetime.utcnow() + timedelta(days=d)).strftime("%Y-%m-%d")
 pid = db.create_project("پنل", "تست", "single", iso(1), None, None)
 db.create_task(pid, "t-late", uid, "", "urgent", iso(-2))
 db.create_task(pid, "t-soon", None, "", "high", iso(0))
-db.log_activity(uid, "project_new", "x") if hasattr(db, "log_activity") else None
+db.log_activity(uid, "project_new", "x")
+# name mentioned inside free text — the redactor must catch it too
+db.log_activity(uid, "task", 'نقش Ali تغییر کرد', detail_en='Task "Hook" assigned to Ali (@ali_art)')
 
 from fastapi.testclient import TestClient
 from dashboard.app import app
@@ -47,8 +49,22 @@ ok("task deadline_disp is Jalali in English",
    re.fullmatch(r"\d{2} [A-Za-z]+ \d{4}", t_late["deadline_disp"] or ""), t_late["deadline_disp"])
 ok("deadline label is english", re.fullmatch(r"[A-Za-z0-9 !']+", t_late["deadline"]["label"]),
    t_late["deadline"]["label"])
-m0 = d["team"][0]
-ok("team avatar/admin fields", m0["avatar"] and isinstance(m0["is_admin"], bool), m0)
+# ── crew privacy: the website must not learn who is on the team ──
+ok("crew hidden by default", d["team"] == [] and d["members_visible"] is False,
+   (d["team"], d.get("members_visible")))
+blob = json.dumps(d, ensure_ascii=False)
+leaks = [needle for needle in ("Ali", "ali_art") if needle in blob]
+ok("no member name/@user anywhere in the payload", not leaks, leaks)
+ok("task assignee stripped", all(not t["assignee"] for t in d["tasks"]),
+   [t["assignee"] for t in d["tasks"]][:3])
+ok("activity author anonymised", all(a["who"] in ("Crew", "System") for a in d["activity"]),
+   [a["who"] for a in d["activity"]][:3])
+ok("side card falls back to upcoming deadlines",
+   bool(d["upcoming"]) and all("title" in u for u in d["upcoming"]), d["upcoming"][:1])
+ok("upcoming items carry no people",
+   not any(k in u for u in d["upcoming"] for k in ("assignee", "who", "name", "avatar")),
+   list(d["upcoming"][0].keys()) if d["upcoming"] else [])
+ok("crew count still aggregate", isinstance(d["stats"]["members"], int), d["stats"]["members"])
 ok("stats extended", {"overdue", "due_soon"} <= d["stats"].keys(), d["stats"])
 ok("updated_at_disp is an english jalali stamp",
    re.fullmatch(r"\d{2} [A-Za-z]{3} \d{4} · \d{2}:\d{2}", d["updated_at_disp"]),
@@ -56,6 +72,21 @@ ok("updated_at_disp is an english jalali stamp",
 ok("no persian digits in payload stamps",
    not any(ch in d["updated_at_disp"] for ch in "۰۱۲۳۴۵۶۷۸۹"), d["updated_at_disp"])
 ok("next_deadline present", d["next_deadline"] and d["next_deadline"]["deadline_meta"]["days"] == 1, d["next_deadline"])
+
+# ── SHOW_MEMBERS=1 opt-in brings the crew back ──
+import importlib
+os.environ["SHOW_MEMBERS"] = "1"
+import bot.config as cfg
+importlib.reload(cfg)
+import dashboard.app as dash_app
+importlib.reload(dash_app)
+d2 = TestClient(dash_app.app).get("/api/dashboard").json()
+m0 = d2["team"][0]
+ok("opt-in exposes crew", d2["members_visible"] is True and m0["name"] == "Ali", m0)
+ok("team avatar/admin fields", m0["avatar"] and isinstance(m0["is_admin"], bool), m0)
+ok("opt-in restores assignee names", any(t["assignee"] for t in d2["tasks"]),
+   [t["assignee"] for t in d2["tasks"]][:3])
+os.environ["SHOW_MEMBERS"] = "0"
 
 # cache-busting contract
 html = r.text
@@ -94,7 +125,7 @@ ids_used = set(re.findall(r'\$\("([\w]+)"\)', js)) | set(re.findall(r'getElement
 ids_have = set(re.findall(r'id="([\w]+)"', html))
 missing = ids_used - ids_have
 ok("all JS ids exist in html", not missing, missing)
-for cls in (".projects-grid .project-card", ".chips .chip", ".task-item", ".team-item", ".idea-item", ".activity-item", ".net-err", ".empty", ".avatar"):
+for cls in (".projects-grid .project-card", ".chips .chip", ".task-item", ".team-item", ".idea-item", ".activity-item", ".net-err", ".empty", ".avatar", ".deadline-item"):
     sel = cls.split()[-1]
     ok(f"css styles {sel}", sel.lstrip(".") in open(os.path.join(ROOT, "dashboard/static/css/style.css"), encoding="utf-8").read())
 ok("css has glass + blur tokens", "backdrop-filter" in open(os.path.join(ROOT, "dashboard/static/css/style.css"), encoding="utf-8").read())

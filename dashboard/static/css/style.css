@@ -255,6 +255,21 @@ h1, h2, .brand-name, .stat-num, .nd-days { font-family: var(--font-display); }
 .tm-bar { width: 84px; }
 .tm-bar .bar { height: 5px; }
 
+/* ═══ upcoming deadlines (the private side card) ═══ */
+.deadline-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.deadline-item { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center;
+  padding: 10px 12px; border-radius: var(--r-sm); background: rgba(255,255,255,.016);
+  border: 1px solid var(--line-soft); transition: .2s; }
+.deadline-item:hover { background: var(--glass-2); border-color: var(--line); }
+.dl-emoji { font-size: 17px; opacity: .95; }
+.dl-mid { min-width: 0; }
+.dl-title { font-weight: 500; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl-meta { font-size: 11.5px; color: var(--ink-faint); }
+.dl-right { text-align: end; white-space: nowrap; }
+.dl-when { font-size: 12.5px; font-weight: 500; }
+.dl-in { font-size: 11px; color: var(--ink-dim); }
+.priv-note { margin-top: 10px; font-size: 11.5px; color: var(--ink-faint); text-align: center; }
+
 /* ═══ ideas ═══ */
 .idea-item { padding: 11px 13px; border-radius: var(--r-sm); font-size: 13px;
   background: linear-gradient(160deg, rgba(251,191,36,.045), rgba(255,255,255,.012) 45%);
