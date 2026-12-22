@@ -14,7 +14,7 @@ from telegram.ext import ContextTypes
 from bot import database as db
 from bot import keyboards as kb
 from bot import texts
-from bot.config import ADMIN_IDS, DB_PATH, ROLES
+from bot.config import ADMIN_IDS, DB_PATH, ROLES, meta as en_meta
 from bot.utils import esc, is_manager, role_badge, user_of
 
 logger = logging.getLogger("yp-mgmt")
@@ -243,7 +243,8 @@ async def admin_router(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             if u:
                 db.set_role(u["tg_id"], role)
                 db.log_activity(user["id"] if user else None, "admin",
-                                f"نقش {u['full_name']} → {ROLES[role]['label']}")
+                                f"نقش {u['full_name']} → {ROLES[role]['label']}",
+                                detail_en=f"{u['full_name']} → {en_meta('role', role)['label']}")
                 changed = True
         users = db.list_users()
         msg = "✅ نقش عضو تغییر کرد." if changed else "⚠️ عضو پیدا نشد — لیست تازه رو ببین:"
@@ -274,7 +275,8 @@ async def admin_router(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
     elif action == "wipe_go":
         n = db.wipe_data()
-        db.log_activity(user["id"], "admin", f"پاک‌سازی بورد ({n} پروژه حذف شد)")
+        db.log_activity(user["id"], "admin", f"پاک‌سازی بورد ({n} پروژه حذف شد)",
+                        detail_en=f"Board wiped ({n} projects deleted)")
         await query.edit_message_text(
             f"🧹 بورد خالی شد — {n} پروژه و همه‌ی تسک‌ها/ایده‌ها حذف شدن.\n"
             "حالا از صفر بچین! ✨",

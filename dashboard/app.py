@@ -10,8 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from bot import database as db
 from bot import jdate
-from bot.config import (IDEA_CATEGORIES, PROJECT_STATUSES, PROJECT_TYPES, ROLES,
-                        TASK_PRIORITIES, TASK_STATUSES)
+from bot.config import meta as en_meta
 from bot.utils import days_left
 
 BASE = Path(__file__).resolve().parent
@@ -21,30 +20,25 @@ app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 
 
 def _fmt_at(ts: str | None) -> str:
-    """Stored UTC ISO → '۱۴۰/۰۸/۱۶ — ۱۲:۳۰' Persian stamp."""
-    if not ts:
-        return "—"
-    try:
-        dt = datetime.fromisoformat(str(ts)[:19])
-    except ValueError:
-        return jdate.fa_num(str(ts)[:16].replace("T", " "))
-    jal = jdate.to_jalali(dt.date().isoformat())
-    return f"{jdate.fa_num(jal)} — {jdate.fa_num(f'{dt:%H:%M}')}" if jal else jdate.fa_num(str(ts))
+    """Stored UTC ISO → '31 Aban 1405 · 21:44' (Jalali date, English month)."""
+    return jdate.stamp_en(ts)
 
 
 def _deadline_meta(iso: str | None) -> dict:
     d = days_left(iso)
     if d is None:
-        return {"days": None, "label": "بدون ددلاین", "tone": "muted"}
+        return {"days": None, "label": "No deadline", "tone": "muted"}
     if d < 0:
-        return {"days": d, "label": jdate.fa_num(f"{abs(d)} روز گذشته"), "tone": "danger"}
+        return {"days": d, "label": f"{abs(d)} day{'' if abs(d) == 1 else 's'} overdue", "tone": "danger"}
     if d == 0:
-        return {"days": 0, "label": "امروز!", "tone": "danger"}
+        return {"days": 0, "label": "Due today!", "tone": "danger"}
+    if d == 1:
+        return {"days": 1, "label": "Due tomorrow", "tone": "warn"}
     if d <= 2:
-        return {"days": d, "label": jdate.fa_num(f"{d} روز مونده"), "tone": "warn"}
+        return {"days": d, "label": f"{d} days left", "tone": "warn"}
     if d <= 7:
-        return {"days": d, "label": jdate.fa_num(f"{d} روز مونده"), "tone": "info"}
-    return {"days": d, "label": jdate.fa_num(f"{d} روز مونده"), "tone": "muted"}
+        return {"days": d, "label": f"{d} days left", "tone": "info"}
+    return {"days": d, "label": f"{d} days left", "tone": "muted"}
 
 
 @app.get("/api/dashboard", response_model=None)
@@ -62,10 +56,12 @@ def api_dashboard() -> dict:  # actually returns JSONResponse (no-store)
             "id": p["id"],
             "title": p["title"],
             "description": p["description"],
-            "type": PROJECT_TYPES.get(p["ptype"], {"label": "?", "emoji": "📦"}),
-            "status": PROJECT_STATUSES.get(p["status"], {"label": "?", "emoji": "❓"}),
+            "type": en_meta("ptype", p["ptype"]),
+            "status": en_meta("status", p["status"]),
             "status_key": p["status"],
-            "deadline": jdate.jalali_disp(p["deadline"]) or "—",
+            "deadline": jdate.jalali_en(p["deadline"]) or "—",
+            "deadline_iso": jdate.jalali_num(p["deadline"]) or "",
+            "gregorian": (p["deadline"] or "")[:10],
             "deadline_meta": _deadline_meta(p["deadline"]),
             "tasks_total": len(tasks),
             "tasks_done": done,
@@ -79,7 +75,7 @@ def api_dashboard() -> dict:  # actually returns JSONResponse (no-store)
 
     team = []
     for u in db.list_users():
-        role = ROLES.get(u["role"] or "", {"label": "بدون نقش", "emoji": "👤"})
+        role = en_meta("role", u["role"] or "")
         my_tasks = db.list_tasks(assignee_id=u["id"])
         team.append({
             "name": u["full_name"],
@@ -87,7 +83,7 @@ def api_dashboard() -> dict:  # actually returns JSONResponse (no-store)
             "role": role,
             "role_key": u["role"] or "",
             "is_admin": bool(u["is_admin"]),
-            "avatar": (u["full_name"] or "؟").strip()[:1],
+            "avatar": (u["full_name"] or "?").strip()[:1],
             "total": len(my_tasks),
             "open_tasks": sum(1 for t in my_tasks if t["status"] != "done"),
             "done_tasks": sum(1 for t in my_tasks if t["status"] == "done"),
@@ -100,25 +96,26 @@ def api_dashboard() -> dict:  # actually returns JSONResponse (no-store)
             "title": t["title"],
             "project": t["project_title"],
             "assignee": t["assignee_name"] or "—",
-            "status": TASK_STATUSES.get(t["status"], {"label": "?", "emoji": "❓"}),
-            "priority": TASK_PRIORITIES.get(t["priority"], {"label": "?", "emoji": "🟡"}),
+            "status": en_meta("tstatus", t["status"]),
+            "priority": en_meta("prio", t["priority"]),
             "deadline": _deadline_meta(t["deadline"]),
-            "deadline_disp": jdate.jalali_disp(t["deadline"]) or "—",
+            "deadline_disp": jdate.jalali_en(t["deadline"]) or "—",
             "status_key": t["status"],
             "priority_key": t["priority"],
         })
 
     ideas = []
     for i in db.recent_ideas(8):
-        meta = IDEA_CATEGORIES.get(i["category"] or "", {"label": "ایده", "emoji": "💡"})
-        ideas.append({"category": meta, "content": i["content"]})
+        ideas.append({"category": en_meta("icat", i["category"] or ""),
+                      "content": i["content"]})
 
     activity = []
     for a in db.recent_activity(10):
         activity.append({
-            "who": a["full_name"] or "سیستم",
+            "who": a["full_name"] or "System",
             "action": a["action"],
-            "detail": a["detail"],
+            "detail": (a["detail_en"] if "detail_en" in a.keys() else "") or a["detail"],
+            "detail_fa": a["detail"],
             "at": a["created_at"],
             "at_disp": _fmt_at(a["created_at"]),
         })

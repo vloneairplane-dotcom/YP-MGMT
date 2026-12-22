@@ -10,7 +10,7 @@ from telegram.ext import (CallbackQueryHandler, CommandHandler, ContextTypes,
 from bot import database as db
 from bot import keyboards as kb
 from bot import texts
-from bot.config import PROJECT_STATUSES, PROJECT_TYPES, STATUS_FLOW
+from bot.config import PROJECT_STATUSES, PROJECT_TYPES, STATUS_FLOW, meta as en_meta
 from bot.jdate import fa_num
 from bot.utils import (date_disp, deadline_badge, esc, is_manager, parse_deadline,
                        user_of, progress_bar)
@@ -87,7 +87,8 @@ async def project_next_status(update: Update, context: ContextTypes.DEFAULT_TYPE
     idx = STATUS_FLOW.index(p["status"]) if p["status"] in STATUS_FLOW else 0
     new_status = STATUS_FLOW[min(idx + 1, len(STATUS_FLOW) - 1)]
     db.set_project_status(pid, new_status)
-    db.log_activity(user["id"], "project", f"وضعیت «{p['title']}» → {PROJECT_STATUSES[new_status]['label']}")
+    db.log_activity(user["id"], "project", f"وضعیت «{p['title']}» → {PROJECT_STATUSES[new_status]['label']}",
+                    detail_en=f"\"{p['title']}\" → {en_meta('status', new_status)['label']}")
     await query.answer(f"✅ وضعیت: {PROJECT_STATUSES[new_status]['emoji']} {PROJECT_STATUSES[new_status]['label']}")
     await project_view(update, context)
 
@@ -114,7 +115,8 @@ async def project_set_status(update: Update, context: ContextTypes.DEFAULT_TYPE)
         db.set_project_status(int(pid), status)
         p = db.get_project(int(pid))
         if p:
-            db.log_activity(user["id"], "project", f"وضعیت «{p['title']}» → {PROJECT_STATUSES[status]['label']}")
+            db.log_activity(user["id"], "project", f"وضعیت «{p['title']}» → {PROJECT_STATUSES[status]['label']}",
+                            detail_en=f"\"{p['title']}\" → {en_meta('status', status)['label']}")
     await project_view(update, context)
 
 
@@ -130,7 +132,8 @@ async def project_archive(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     p = db.get_project(pid)
     db.archive_project(pid)
     if p:
-        db.log_activity(user["id"], "project", f"پروژه «{p['title']}» آرشیو شد")
+        db.log_activity(user["id"], "project", f"پروژه «{p['title']}» آرشیو شد",
+                        detail_en=f"Project \"{p['title']}\" archived")
     await query.edit_message_text("🗄 پروژه آرشیو شد.", reply_markup=kb.back("menu:projects"))
 
 
@@ -184,7 +187,8 @@ async def project_edit_pick(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     p = db.get_project(pid)
     if p and user:
         db.log_activity(user["id"], "project",
-                        f"ددلاین «{p['title']}» → {deadline or 'بدون'}")
+                        f"ددلاین «{p['title']}» → {deadline or 'بدون'}",
+                        detail_en=f"Deadline of \"{p['title']}\" → {deadline or 'cleared'}")
     await query.answer("✅ ددلاین به‌روزرسانی شد")
     if p:
         await project_view(update, context)
@@ -209,7 +213,8 @@ async def handle_dl_edit_text(update: Update, context: ContextTypes.DEFAULT_TYPE
             "🤔 نفهمیدم! مثال‌های معتبر: <code>1405/08/16</code> — <code>16 آبان</code> — <code>10 روز دیگر</code> — <code>فردا</code>")
         return True
     if p:
-        db.log_activity(None, "project", f"ددلاین «{p['title']}» → {deadline or 'حذف'}")
+        db.log_activity(None, "project", f"ددلاین «{p['title']}» → {deadline or 'حذف'}",
+                        detail_en=f"Deadline of \"{p['title']}\" → {deadline or 'cleared'}")
     await update.effective_message.reply_text(
         f"✅ ددلاین: <b>{date_disp(deadline)}</b>",
         reply_markup=kb.back(f"proj:view:{pid}") if p else None,
@@ -360,7 +365,8 @@ async def new_project_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE
         d.get("ptype", "other"), d.get("deadline"),
         user["id"], update.effective_chat.id if update.effective_chat else None,
     )
-    db.log_activity(user["id"], "project", f"پروژه «{d.get('title')}» ساخته شد")
+    db.log_activity(user["id"], "project", f"پروژه «{d.get('title')}» ساخته شد",
+                    detail_en=f"Project \"{d.get('title')}\" created")
     await query.edit_message_text(
         f"🎉 پروژه «{esc(d.get('title'))}» ساخته شد!\nحالا براش تسک تعریف کن 👇",
         reply_markup=kb.project_detail(pid, True, db.count_files(pid)),
@@ -411,7 +417,9 @@ async def project_nag_set(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     p = db.get_project(pid)
     if p and user:
         label = "خاموش" if days == 0 else f"هر {fa_num(days)} روز"
-        db.log_activity(user["id"], "project", f"یادآور دوره‌ای «{p['title']}» → {label}")
+        nag_en = "off" if days == 0 else f"every {days} days"
+        db.log_activity(user["id"], "project", f"یادآور دوره‌ای «{p['title']}» → {label}",
+                        detail_en=f"Cycle nag for \"{p['title']}\" → {nag_en}")
     await query.answer("✅ یادآور دوره‌ای تنظیم شد")
     if p:
         await project_view(update, context)

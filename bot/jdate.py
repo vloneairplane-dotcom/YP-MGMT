@@ -57,6 +57,54 @@ def fa_num(n: int | str) -> str:
     return str(n).translate(FA_DIGITS)
 
 
+# ── English rendering of the SAME Jalali calendar (dashboard is English while the
+#    bot stays Persian; dates are still Shamsi, never converted to Gregorian) ──
+MONTHS_EN = ["Farvardin", "Ordibehesht", "Khordad", "Tir", "Mordad", "Shahrivar",
+             "Mehr", "Aban", "Azar", "Dey", "Bahman", "Esfand"]
+MONTHS_EN_SHORT = [m[:3] for m in MONTHS_EN]
+
+
+def jalali_parts(iso: str | None) -> tuple[int, int, int] | None:
+    if not iso:
+        return None
+    try:
+        d = datetime.strptime(str(iso)[:10], "%Y-%m-%d").date()
+    except (ValueError, TypeError):
+        return None
+    j = jdatetime.date.fromgregorian(date=d)
+    return j.year, j.month, j.day
+
+
+def jalali_en(iso: str | None, short: bool = False) -> str:
+    """'2026-11-22' → '22 Aban 1405' (Jalali, English month, Latin digits)."""
+    parts = jalali_parts(iso)
+    if not parts:
+        return ""
+    y, m, d = parts
+    mon = (MONTHS_EN_SHORT if short else MONTHS_EN)[m - 1]
+    return f"{d:02d} {mon} {y}"
+
+
+def jalali_num(iso: str | None) -> str:
+    """'2026-11-22' → '1405/08/31' — Jalali with Latin digits (tables, tooltips)."""
+    return to_jalali(iso) or ""
+
+
+def stamp_en(ts: str | None) -> str:
+    """Stored UTC ISO → '31 Aban 1405 · 21:44' (Jalali date, 24h Latin time)."""
+    if not ts:
+        return "—"
+    try:
+        dt = datetime.fromisoformat(str(ts)[:19])
+    except ValueError:
+        return str(ts)[:16].replace("T", " ")
+    mon = jalali_parts(dt.date().isoformat())
+    if not mon:
+        return f"{dt:%Y-%m-%d %H:%M}"
+    y, m, d = mon
+    return f"{d:02d} {MONTHS_EN_SHORT[m - 1]} {y} · {dt:%H:%M}"
+
+
 def jalali_disp(iso: str | None) -> str | None:
     """User-facing Persian date: '۱۴۰۵/۰۸/۱۶'."""
     s = to_jalali(iso)

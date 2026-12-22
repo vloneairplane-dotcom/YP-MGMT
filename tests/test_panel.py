@@ -30,7 +30,9 @@ from dashboard.app import app
 cl = TestClient(app)
 
 r = cl.get("/")
-ok("GET / serves glass html", r.status_code == 200 and "dir=\"rtl\"" in r.text and "aurora" in r.text, r.status_code)
+ok("GET / serves english glass html", r.status_code == 200 and 'lang="en"' in r.text
+   and 'dir="ltr"' in r.text and "aurora" in r.text and "YE<em>·</em>PESARE" in r.text,
+   r.status_code)
 ok("css + js assets served",
    cl.get("/static/css/style.css").status_code == 200 and cl.get("/static/js/app.js").status_code == 200)
 ok("health + HEAD /", cl.get("/api/health").json()["status"] == "ok" and cl.head("/").status_code == 200)
@@ -41,11 +43,18 @@ ok("project risk counts", {"open_tasks", "due_soon", "overdue"} <= p0.keys() and
    p0["overdue"] >= 0, p0)
 t_late = next(t for t in d["tasks"] if t["title"] == "t-late")
 ok("task jalali + status keys", "deadline_disp" in t_late and t_late["status_key"] and t_late["priority_key"] == "urgent", t_late)
-ok("task deadline_disp is jalali", "/" in t_late["deadline_disp"] and "-" not in t_late["deadline_disp"][:5], t_late["deadline_disp"])
+ok("task deadline_disp is Jalali in English",
+   re.fullmatch(r"\d{2} [A-Za-z]+ \d{4}", t_late["deadline_disp"] or ""), t_late["deadline_disp"])
+ok("deadline label is english", re.fullmatch(r"[A-Za-z0-9 !']+", t_late["deadline"]["label"]),
+   t_late["deadline"]["label"])
 m0 = d["team"][0]
 ok("team avatar/admin fields", m0["avatar"] and isinstance(m0["is_admin"], bool), m0)
 ok("stats extended", {"overdue", "due_soon"} <= d["stats"].keys(), d["stats"])
-ok("updated_at_disp jalali stamp", "/" in d["updated_at_disp"], d["updated_at_disp"])
+ok("updated_at_disp is an english jalali stamp",
+   re.fullmatch(r"\d{2} [A-Za-z]{3} \d{4} · \d{2}:\d{2}", d["updated_at_disp"]),
+   d["updated_at_disp"])
+ok("no persian digits in payload stamps",
+   not any(ch in d["updated_at_disp"] for ch in "۰۱۲۳۴۵۶۷۸۹"), d["updated_at_disp"])
 ok("next_deadline present", d["next_deadline"] and d["next_deadline"]["deadline_meta"]["days"] == 1, d["next_deadline"])
 
 # cache-busting contract
@@ -89,7 +98,22 @@ for cls in (".projects-grid .project-card", ".chips .chip", ".task-item", ".team
     sel = cls.split()[-1]
     ok(f"css styles {sel}", sel.lstrip(".") in open(os.path.join(ROOT, "dashboard/static/css/style.css"), encoding="utf-8").read())
 ok("css has glass + blur tokens", "backdrop-filter" in open(os.path.join(ROOT, "dashboard/static/css/style.css"), encoding="utf-8").read())
-ok("html uses rtl + vazirmatn", "Vazirmatn" in html)
+ok("html + css + js carry no persian text",
+   not re.search(r"[\u0600-\u06FF]", html)
+   and not re.search(r"[\u0600-\u06FF]", open(os.path.join(ROOT, "dashboard/static/js/app.js"), encoding="utf-8").read())
+   and not re.search(r"[\u0600-\u06FF]", open(os.path.join(ROOT, "dashboard/static/css/style.css"), encoding="utf-8").read()))
+ok("latin display font wired", "Space Grotesk" in open(os.path.join(ROOT, "dashboard/static/css/style.css"), encoding="utf-8").read())
+ok("panel is near-black", "--bg: #000104" in open(os.path.join(ROOT, "dashboard/static/css/style.css"), encoding="utf-8").read())
+ok("every label the panel shows is english",
+   not any(re.search(r"[\u0600-\u06FF]", x["label"])
+           for coll in ("projects", "team", "tasks", "ideas")
+           for it in d[coll]
+           for x in [it.get("status"), it.get("type"), it.get("role"), it.get("priority"), it.get("category")]
+           if isinstance(x, dict)),
+   "a config label leaked Persian")
+ok("activity feed english-mirrored",
+   all(not re.search(r"[\u0600-\u06FF]", a["detail"]) for a in d["activity"]) or
+   not d["activity"], [a["detail"] for a in d["activity"]][:2])
 
 # filter chip statuses map to CSS pill classes s-*
 css = open(os.path.join(ROOT, "dashboard/static/css/style.css"), encoding="utf-8").read()

@@ -10,7 +10,7 @@ from telegram.ext import (CallbackQueryHandler, ContextTypes, ConversationHandle
 from bot import database as db
 from bot import keyboards as kb
 from bot import texts
-from bot.config import TASK_PRIORITIES, TASK_STATUSES
+from bot.config import TASK_PRIORITIES, TASK_STATUSES, meta as en_meta
 from bot.utils import date_disp, esc, is_manager, parse_deadline, user_of
 
 # conversation states (offset from projects' range so BOTH flows can share
@@ -104,7 +104,8 @@ async def task_set_status(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     db.set_task_status(int(tid), status)
     if tk:
         db.log_activity(user["id"] if user else None, "task",
-                        f"تسک «{tk['title']}» → {TASK_STATUSES[status]['label']}")
+                        f"تسک «{tk['title']}» → {TASK_STATUSES[status]['label']}",
+                        detail_en=f"Task \"{tk['title']}\" → {en_meta('tstatus', status)['label']}")
     await query.answer(f"✅ {TASK_STATUSES[status]['emoji']} {TASK_STATUSES[status]['label']}")
     await task_view(update, context)
 
@@ -228,7 +229,9 @@ async def _task_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
     )
     assignee = db.get_user_by_id(d["assignee_id"]) if d.get("assignee_id") else None
     db.log_activity(user["id"], "task",
-                    f"تسک «{d.get('title')}» به {assignee['full_name'] if assignee else '—'} داده شد")
+                    f"تسک «{d.get('title')}» به {assignee['full_name'] if assignee else '—'} داده شد",
+                    detail_en=f"Task \"{d.get('title')}\" assigned to "
+                              f"{assignee['full_name'] if assignee else 'nobody'}")
     # notify assignee in DM
     if assignee and assignee["tg_id"] and context.bot:
         try:

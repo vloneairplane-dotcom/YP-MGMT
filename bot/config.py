@@ -92,5 +92,58 @@ FILE_CATEGORIES = {
     "other": {"label": "متفرقه", "emoji": "📦"},
 }
 
+# ───────────────────────── English label layer (web panel only) ─────────────────────────
+# The Telegram bot stays Persian; the dashboard speaks English. Same keys, same
+# emoji, English labels — so a status/type set from the bot renders correctly.
+LABELS_EN = {
+    "role": {
+        "artist": "Artist", "producer": "Producer", "designer": "Designer",
+        "manager": "Manager", "admin": "Admin", "": "No role",
+    },
+    "ptype": {
+        "beat": "Beat", "demo": "Demo", "single": "Single", "ep": "EP / Album",
+        "cover": "Cover / Photo", "mv": "Music Video", "mix": "Mix / Master", "other": "Other",
+    },
+    "status": {
+        "idea": "Idea", "demo": "Demo", "record": "Recording", "mix": "Mixing",
+        "master": "Mastering", "release": "Release", "done": "Done",
+    },
+    "tstatus": {
+        "pending": "Pending", "doing": "In progress", "review": "In review", "done": "Done",
+    },
+    "prio": {"low": "Low", "normal": "Normal", "high": "High", "urgent": "Urgent"},
+    "icat": {
+        "concept": "Song concept", "beat": "Beat & style", "lyrics": "Lyric theme",
+        "visual": "Cover & visual", "release": "Release strategy", "collab": "Collab",
+        "": "Idea",
+    },
+    "fcat": {
+        "beat": "Beat", "vocal": "Vocal", "cover": "Cover / Artwork", "mix": "Mix / Master",
+        "mv": "Video", "doc": "Docs", "other": "Other",
+    },
+}
+
+
+EMPTY_EMOJI = {"role": "👤", "icat": "💡", "status": "❓", "ptype": "📦",
+               "tstatus": "⏳", "prio": "🟡", "fcat": "📦"}
+
+
+def meta(kind: str, key: str, fallback: dict | None = None) -> dict:
+    """{'emoji','label','key'} for a config key, label in English (LABELS_EN).
+
+    Emoji always come from the Persian config maps (same icon in both UIs);
+    unknown / empty keys get a neutral one instead of leaking raw text."""
+    src = {"role": ROLES, "ptype": PROJECT_TYPES, "status": PROJECT_STATUSES,
+           "tstatus": TASK_STATUSES, "prio": TASK_PRIORITIES,
+           "icat": IDEA_CATEGORIES, "fcat": FILE_CATEGORIES}.get(kind, {})
+    key = key or ""
+    base = dict(src.get(key) or fallback or {})
+    base.setdefault("emoji", EMPTY_EMOJI.get(kind, "•"))
+    base["label"] = LABELS_EN.get(kind, {}).get(
+        key, (key.replace("_", " ").title() if key else "—"))
+    base["key"] = key
+    return base
+
+
 # which category each role works in most — starred first in pickers
 ROLE_FILE_CAT = {"producer": "beat", "artist": "vocal", "designer": "cover"}

@@ -2,7 +2,9 @@
 """Jalali calendar layer tests — storage stays ISO Gregorian, humans speak Shamsi."""
 from __future__ import annotations
 
+import json
 import os
+import re
 import sys
 import tempfile
 from datetime import datetime, timedelta
@@ -88,7 +90,14 @@ from fastapi.testclient import TestClient  # noqa: E402
 from dashboard.app import app as dash  # noqa: E402
 d = TestClient(dash).get("/api/dashboard").json()
 proj = next(x for x in d["projects"] if x["id"] == pid)
-ok("dashboard project deadline jalali", proj["deadline"] == fa("1405/08/16"), proj["deadline"])
+ok("dashboard project deadline is Jalali, spelled in English",
+   proj["deadline"] == "16 Aban 1405", proj["deadline"])
+ok("dashboard never leaks Persian digits",
+   not re.search(r"[\u06F0-\u06F9]", json.dumps(d, ensure_ascii=False)))
+ok("dashboard keeps the numeric jalali for tooltips", proj["deadline_iso"] == "1405/08/16", proj.get("deadline_iso"))
+ok("dashboard keeps gregorian for sorting", proj["gregorian"] == "2026-11-07", proj.get("gregorian"))
+ok("bot card stays Persian jalali", fa("1405/08/16") in texts.project_card_short(p),
+   texts.project_card_short(p))
 
 print(("ALL JALALI TESTS PASS" if FAIL == 0 else f"{FAIL} FAILURES"))
 sys.exit(1 if FAIL else 0)

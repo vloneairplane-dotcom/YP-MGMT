@@ -47,8 +47,17 @@ ok("no script errors on load", errors.length === 0, errors[0]);
 const grid = d.getElementById("projectsGrid");
 ok("projects rendered", grid.querySelectorAll(".project-card").length > 0,
    grid.textContent.slice(0, 60));
-ok("stats filled (persian digits)", /[۰-۹]/.test(d.getElementById("stProjects").textContent),
+ok("stats filled (latin digits)", /^\d+$/.test(d.getElementById("stProjects").textContent.trim()),
    d.getElementById("stProjects").textContent);
+{
+  // the panel is English-only chrome: no Persian letters anywhere it renders
+  const bodyText = d.body.textContent;
+  const persian = bodyText.match(/[\u0600-\u06FF\uFB8A\uFDFD\u06F0-\u06F9]/g) || [];
+  ok("no persian digits in rendered chrome", !/[۰-۹]/.test(bodyText),
+     (bodyText.match(/.{0,25}[۰-۹].{0,25}/) || [""])[0]);
+  ok("english labels rendered", /Active projects|Project board|Crew/.test(bodyText), bodyText.slice(0, 80));
+  ok("english status labels rendered", /Mixing|Idea|Done|Recording|Release/.test(bodyText));
+}
 ok("chips rendered", d.querySelectorAll("#projectFilters .chip").length >= 2);
 ok("nd card filled", d.getElementById("ndDays").textContent.trim() !== "—");
 ok("tasks/ideas/activity/team non-empty",

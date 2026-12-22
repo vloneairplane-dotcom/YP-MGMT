@@ -9,7 +9,7 @@ from telegram.ext import ContextTypes
 from bot import database as db
 from bot import keyboards as kb
 from bot import texts
-from bot.config import ADMIN_IDS, ROLES
+from bot.config import ADMIN_IDS, ROLES, meta as en_meta
 from bot.utils import esc, user_of
 
 REQ_COOLDOWN = 300  # seconds between duplicate manager requests per user
@@ -35,7 +35,8 @@ async def role_router(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                                          reply_markup=kb.back("menu:main"))
             return
         db.set_role(user["tg_id"], action)
-        db.log_activity(user["id"], "role", f"نقش {ROLES[action]['label']} انتخاب شد")
+        db.log_activity(user["id"], "role", f"نقش {ROLES[action]['label']} انتخاب شد",
+                        detail_en=f"Role set to {en_meta('role', action)['label']}")
         await query.answer("✅ نقش ثبت شد")
         await query.edit_message_text(
             texts.role_set_text(action), reply_markup=kb.back("menu:main"))
@@ -90,7 +91,8 @@ async def role_router(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         if action == "ok":
             db.set_role(target["tg_id"], "manager")
             db.log_activity(user["id"], "admin",
-                            f"{target['full_name']} → منیجر (درخواست)")
+                            f"{target['full_name']} → منیجر (درخواست)",
+                            detail_en=f"{target['full_name']} approved as Manager")
             try:
                 await context.bot.send_message(target["tg_id"], texts.ROLE_APPROVED_DM)
             except Exception:
@@ -100,7 +102,8 @@ async def role_router(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                 reply_markup=kb.back("menu:main"))
         else:
             db.log_activity(user["id"], "admin",
-                            f"درخواست منیجر {target['full_name']} رد شد")
+                            f"درخواست منیجر {target['full_name']} رد شد",
+                            detail_en=f"Manager request from {target['full_name']} denied")
             try:
                 await context.bot.send_message(target["tg_id"], texts.ROLE_DENIED_DM)
             except Exception:

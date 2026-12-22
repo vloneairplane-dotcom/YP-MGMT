@@ -225,7 +225,8 @@ async def files_router(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             await query.answer("🔒 فقط آپلودکننده یا منیجر می‌تونه حذف کنه", show_alert=True)
             return
         db.del_file(fid)
-        db.log_activity(user["id"], "file", f"فایل «{f['title']}» حذف شد")
+        db.log_activity(user["id"], "file", f"فایل «{f['title']}» حذف شد",
+                        detail_en=f"File \"{f['title']}\" deleted")
         await query.answer("🗑 حذف شد")
         try:
             await query.message.delete()

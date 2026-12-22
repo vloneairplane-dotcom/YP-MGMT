@@ -1,4 +1,5 @@
-/* Ye Pesare · Glass Panel — live renderer (filters, search, count-up) */
+/* Ye Pesare · Glass Panel — live renderer (filters, search, count-up)
+   The panel UI is English; crew content (titles, notes) is shown as typed. */
 "use strict";
 
 const $ = (id) => document.getElementById(id);
@@ -6,30 +7,39 @@ const $ = (id) => document.getElementById(id);
 const safe = (label, fn, ...a) => {
   try { fn(...a); } catch (e) { console.warn("panel: " + label + " skipped:", e && e.message); }
 };
-/* Persian digits built from codepoints (safe against editor mangling) */
-const FA = Array.from({ length: 10 }, (_, i) => String.fromCharCode(0x06f0 + i));
-const fa = (n) => String(n ?? "").replace(/\d/g, (d) => FA[+d]);
+/* Latin digits everywhere — the bot uses Persian digits, this panel never does */
+const n = (v) => String(v ?? "");
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   }[c]));
 
+/* user-typed text can be Persian — keep it readable inside the LTR layout */
+const txt = (s) => `<bdi dir="auto">${esc(s)}</bdi>`;
+
 const T = {
-  noProjects: "هیچ پروژه‌ای هنوز ثبت نشده — با <code>/new_project</code> در تلگرام اولین رو بسازید.",
-  noFilter: "موردی با این فیلتر پیدا نشد 🤷",
-  noTasks: "✅ تسکی باقی نمونده",
-  noTeam: "هنوز کسی ثبت‌نام نکرده — <code>/join</code>",
-  noIdeas: "💡 هنوز ایده‌ای ثبت نشده",
-  noActivity: "هیچ فعالیتی ثبت نشده",
-  calm: "همه‌چیز آرومه ✅",
-  noNear: "ددلاین نزدیکی ثبت نشده",
-  daysWord: "روز",
-  today: "امروز",
-  proj: "پروژه",
-  member: "نفر",
-  all: "همه",
-  refresh: "بروزرسانی",
+  noProjects: "No projects yet — create the first one in Telegram with <code>/new_project</code>.",
+  noFilter: "Nothing matches this filter 🤷",
+  noTasks: "✅ No tasks left open",
+  noTeam: "Nobody signed up yet — <code>/join</code>",
+  noIdeas: "💡 No ideas logged yet",
+  noActivity: "No activity recorded yet",
+  calm: "All clear ✅",
+  noNear: "No upcoming deadline",
+  daysWord: "d",
+  today: "Today",
+  proj: "projects",
+  shown: "shown",
+  member: "crew",
+  all: "All",
+  refresh: "Refresh",
+  complete: "Complete",
+  off: "Off",
+  every: "every",
+  days: "days",
+  progress: "Progress",
+  open: "open",
 };
 
 const state = { filter: "all", q: "", countdown: 30, timer: null, tick: null };
@@ -38,13 +48,13 @@ const state = { filter: "all", q: "", countdown: 30, timer: null, tick: null };
 function setNum(el, v) {
   if (!el) return;
   const from = parseInt(el.dataset.v || "0", 10);
-  if (from === v) { el.textContent = fa(v); return; }
+  if (from === v) { el.textContent = n(v); return; }
   el.dataset.v = v;
   const t0 = performance.now(), dur = 650;
   const step = (t) => {
     const k = Math.min(1, (t - t0) / dur);
     const e = 1 - Math.pow(1 - k, 3);
-    el.textContent = fa(Math.round(from + (v - from) * e));
+    el.textContent = n(Math.round(from + (v - from) * e));
     if (k < 1) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
@@ -57,8 +67,8 @@ function renderChips(projects) {
   const counts = new Map();
   projects.forEach((p) => counts.set(p.status_key, (counts.get(p.status_key) || 0) + 1));
   const order = [...counts.keys()];
-  const chip = (key, label, n) =>
-    `<button class="chip ${state.filter === key ? "on" : ""}" data-f="${esc(key)}">${label}${n ? ` ${fa(n)}` : ""}</button>`;
+  const chip = (key, label, c) =>
+    `<button class="chip ${state.filter === key ? "on" : ""}" data-f="${esc(key)}">${label}${c ? ` ${n(c)}` : ""}</button>`;
   box.innerHTML =
     chip("all", T.all, projects.length) +
     order.map((k) => {
@@ -80,8 +90,8 @@ function visibleProjects(projects) {
 function renderProjects(projects) {
   const shown = visibleProjects(projects);
   renderChips(projects);
-  const pc = $("projCount"); if (pc) pc.textContent = `${fa(projects.length)} ${T.proj}` +
-    (shown.length !== projects.length ? ` · ${fa(shown.length)} نمایش` : "");
+  const pc = $("projCount"); if (pc) pc.textContent = `${n(projects.length)} ${T.proj}` +
+    (shown.length !== projects.length ? ` · ${n(shown.length)} ${T.shown}` : "");
 
   if (!projects.length) {
     $("projectsGrid").innerHTML =
@@ -95,25 +105,27 @@ function renderProjects(projects) {
 
   $("projectsGrid").innerHTML = shown.map((p) => {
     let badge = "";
-    if (p.overdue > 0) badge = `<span class="pc-badge late">⛔ ${fa(p.overdue)}</span>`;
-    else if (p.due_soon > 0) badge = `<span class="pc-badge due">⚡ ${fa(p.due_soon)}</span>`;
-    else if (p.progress === 100 && p.tasks_total > 0) badge = `<span class="pc-badge ok">✅ کامل</span>`;
+    if (p.overdue > 0) badge = `<span class="pc-badge late">⛔ ${n(p.overdue)}</span>`;
+    else if (p.due_soon > 0) badge = `<span class="pc-badge due">⚡ ${n(p.due_soon)}</span>`;
+    else if (p.progress === 100 && p.tasks_total > 0) badge = `<span class="pc-badge ok">✅ ${T.complete}</span>`;
     const risk = p.overdue > 0 ? " risk" : "";
+    const cyc = p.nag_days == null ? "" :
+      `<span class="pc-badge cyc">🔁 ${p.nag_days === 0 ? T.off : `${T.every} ${n(p.nag_days)} ${T.days}`}</span>`;
     return `
     <div class="project-card${risk}">
       <div class="pc-top">
         <div>
-          <div class="pc-title">${p.type.emoji} ${esc(p.title)}</div>
+          <div class="pc-title">${p.type.emoji} ${txt(p.title)}</div>
           <div class="pc-type">${esc(p.type.label)}</div>
         </div>
         <span class="status-pill s-${esc(p.status_key)}">${p.status.emoji} ${esc(p.status.label)}</span>
       </div>
-      <div class="pc-desc">${esc(p.description || "—")}</div>
-      <div class="bar" title="پیشرفت"><i style="width:${p.progress}%"></i></div>
+      <div class="pc-desc">${txt(p.description || "—")}</div>
+      <div class="bar" title="${T.progress}"><i style="width:${p.progress}%"></i></div>
       <div class="pc-foot">
-        <span>🧩 <bdi>${fa(p.tasks_done)}/${fa(p.tasks_total)}</bdi> ${fa(p.progress)}٪</span>${p.files ? `<span>🗂 ${fa(p.files)}</span>` : ""}
-        ${badge}${p.nag_days != null ? `<span class="pc-badge cyc">🔁 ${p.nag_days === 0 ? "خاموش" : "هر " + fa(p.nag_days) + " روز"}</span>` : ""}
-        <span class="tone-${p.deadline_meta.tone}">⏰ <bdi>${esc(p.deadline)}</bdi> · ${esc(p.deadline_meta.label)}</span>
+        <span>🧩 <bdi>${n(p.tasks_done)}/${n(p.tasks_total)}</bdi> · ${n(p.progress)}%</span>${p.files ? `<span>🗂 ${n(p.files)}</span>` : ""}
+        ${badge}${cyc}
+        <span class="tone-${p.deadline_meta.tone}">⏰ ${txt(p.deadline)} · ${esc(p.deadline_meta.label)}</span>
       </div>
     </div>`;
   }).join("");
@@ -128,12 +140,12 @@ function renderNext(d) {
     const daysEl = $("ndDays");
     if (daysEl) daysEl.innerHTML = days === 0
       ? `<span>${T.today}</span>`
-      : `${fa(days)}<small>${T.daysWord}</small>`;
+      : `${n(days)}<small>${T.daysWord}</small>`;
     const ttl = box.querySelector(".nd-title");
-    if (ttl) ttl.innerHTML = `${nd.type.emoji} ${esc(nd.title)}`;
+    if (ttl) ttl.innerHTML = `${nd.type.emoji} ${txt(nd.title)}`;
     const whn = box.querySelector(".nd-when");
     if (whn) whn.innerHTML =
-      `<bdi>${esc(nd.deadline)}</bdi> · <span class="tone-${nd.deadline_meta.tone}">${esc(nd.deadline_meta.label)}</span>`;
+      `${txt(nd.deadline)} · <span class="tone-${nd.deadline_meta.tone}">${esc(nd.deadline_meta.label)}</span>`;
   } else {
     const daysEl = $("ndDays"); if (daysEl) daysEl.textContent = "✓";
     const ttl = box.querySelector(".nd-title");
@@ -149,31 +161,31 @@ function renderTasks(tasks) {
     <li class="task-item">
       <span class="t-emoji">${t.status.emoji}</span>
       <div class="t-body">
-        <div class="t-title">${esc(t.title)}</div>
-        <div class="t-meta">📁 ${esc(t.project)} · 👤 ${esc(t.assignee)}</div>
+        <div class="t-title">${txt(t.title)}</div>
+        <div class="t-meta">📁 ${txt(t.project)} · 👤 ${txt(t.assignee)}</div>
       </div>
       <div class="t-right">
         <div><span class="prio-dot p-${esc(t.priority_key)}"></span>${esc(t.priority.label)}</div>
-        <div class="tone-${t.deadline.tone}">⏰ <bdi>${esc(t.deadline_disp)}</bdi>${t.deadline_disp !== "—" ? " · " : ""}${esc(t.deadline.label)}</div>
+        <div class="tone-${t.deadline.tone}">⏰ ${txt(t.deadline_disp)}${t.deadline_disp !== "—" ? " · " : ""}${esc(t.deadline.label)}</div>
       </div>
     </li>`).join("") || `<li class="activity-item">${T.noTasks}</li>`;
 }
 
-/* ── team ── */
+/* ── crew ── */
 const AV = ["", "c-pnk", "c-amb", "c-grn"];
 function renderTeam(team) {
-  const tc = $("teamCount"); if (tc) tc.textContent = `${fa(team.length)} ${T.member}`;
+  const tc = $("teamCount"); if (tc) tc.textContent = `${n(team.length)} ${T.member}`;
   $("teamList").innerHTML = team.map((m, i) => {
     const pct = m.total ? Math.round(100 * m.done_tasks / m.total) : 0;
     return `
     <li class="team-item">
-      <div class="avatar ${AV[i % AV.length]}">${esc(m.avatar)}</div>
+      <div class="avatar ${AV[i % AV.length]}">${txt(m.avatar)}</div>
       <div>
-        <div class="tm-name">${m.is_admin ? "👑 " : ""}${esc(m.name)}</div>
+        <div class="tm-name">${m.is_admin ? "👑 " : ""}${txt(m.name)}</div>
         <div class="tm-role">${esc(m.role.emoji)} ${esc(m.role.label)}${m.username ? " · @" + esc(m.username) : ""}</div>
         <div class="tm-bar"><div class="bar" style="margin-top:5px"><i style="width:${pct}%"></i></div></div>
       </div>
-      <div class="tm-tasks"><b>${fa(m.open_tasks)}</b>باز · ${fa(m.done_tasks)} ✅</div>
+      <div class="tm-tasks"><b>${n(m.open_tasks)}</b>${T.open} · ${n(m.done_tasks)} ✅</div>
     </li>`;
   }).join("") || `<li class="activity-item">${T.noTeam}</li>`;
 }
@@ -183,7 +195,7 @@ function renderIdeas(ideas) {
   $("ideaList").innerHTML = ideas.map((i) => `
     <li class="idea-item">
       <div class="idea-cat">${i.category.emoji} ${esc(i.category.label)}</div>
-      ${esc(i.content)}
+      ${txt(i.content)}
     </li>`).join("") || `<li class="activity-item">${T.noIdeas}</li>`;
 }
 
@@ -192,9 +204,9 @@ function renderActivity(acts) {
     <li class="activity-item">
       <span class="ac-dot"></span>
       <div>
-        <span class="ac-who">${esc(a.who)}</span>
-        <span class="ac-time">· ${esc(a.at_disp || "")}</span>
-        <div class="ac-detail">${esc(a.detail || a.action)}</div>
+        <span class="ac-who">${txt(a.who)}</span>
+        <span class="ac-time">· ${txt(a.at_disp || "")}</span>
+        <div class="ac-detail">${txt(a.detail || a.action)}</div>
       </div>
     </li>`).join("") || `<li class="activity-item">${T.noActivity}</li>`;
 }
@@ -266,7 +278,7 @@ function load0() { if (last) render(last); }
 function tickLabel() {
   const el = $("refreshBtn");
   if (!el || el.classList.contains("spin")) return;
-  el.title = `${T.refresh} — ${fa(state.countdown)}s`;
+  el.title = `${T.refresh} — ${n(state.countdown)}s`;
 }
 
 bind();

@@ -61,6 +61,7 @@ CREATE TABLE IF NOT EXISTS activity (
     user_id INTEGER,
     action TEXT NOT NULL,
     detail TEXT DEFAULT '',
+    detail_en TEXT DEFAULT '',
     created_at TEXT NOT NULL
 );
 
@@ -112,6 +113,9 @@ def init_db() -> None:
         cols = {r[1] for r in db.execute("PRAGMA table_info(projects)")}
         if "nag_days" not in cols:          # older DB / restored backup
             db.execute("ALTER TABLE projects ADD COLUMN nag_days INTEGER")
+        acols = {r[1] for r in db.execute("PRAGMA table_info(activity)")}
+        if "detail_en" not in acols:        # English mirror for the web panel
+            db.execute("ALTER TABLE activity ADD COLUMN detail_en TEXT DEFAULT ''")
 
 
 # ---------------------------------------------------------------- users
@@ -312,11 +316,18 @@ def recent_ideas(limit: int = 12) -> list[sqlite3.Row]:
 
 
 # ------------------------------------------------------------- activity
-def log_activity(user_id: int | None, action: str, detail: str = "") -> None:
+def log_activity(user_id: int | None, action: str, detail: str = "",
+                 detail_en: str = "") -> None:
+    """Record a feed entry.
+
+    `detail` is the Persian line shown in the bot; `detail_en` is the same event
+    written for the English web panel. Old rows (and backups restored from them)
+    simply have no English mirror and fall back to `detail`."""
     with get_db() as db:
         db.execute(
-            "INSERT INTO activity (user_id, action, detail, created_at) VALUES (?,?,?,?)",
-            (user_id, action, detail, now()),
+            """INSERT INTO activity (user_id, action, detail, detail_en, created_at)
+               VALUES (?,?,?,?,?)""",
+            (user_id, action, detail, detail_en, now()),
         )
 
 
@@ -467,13 +478,13 @@ def seed_demo() -> None:
     d = lambda n: (today + timedelta(days=n)).strftime("%Y-%m-%d")  # noqa: E731
 
     demo_projects = [
-        ("دانا بیت", "بیت جدید برای سینگل بعدی — تم شب/شهر، BPM حدود ۱۴۰", "beat", "mix", d(4)),
-        ("عکاسی قدیمیه", "شوت عکاسی برای کاور سینگل — فیلم ۳۵ میلی‌متری، تم نوستالژی", "cover", "demo", d(9)),
-        ("دو نفر", "سینگل مشترک — فیت با آرتیست مهمان، دمو اولیه آماده", "single", "record", d(7)),
-        ("از صفر", "سینگل اصلی ای‌پی — متن اولیه نوشته‌شده، نیاز به ضبط وکال", "single", "demo", d(12)),
-        ("بدون همه‌چی", "اسلحه‌ی احساسی ای‌پی — ملودی پیانو، فضای مینیمال", "single", "idea", d(21)),
-        ("03:17", "اینترود ای‌پی — اتمسفریک با صدای محیط شهر ساعت ۳:۱۷ صبح", "ep", "idea", d(28)),
-        ("یل پسر (تایتل‌ترک)", "تایتل‌ترک ای‌پی «یه پسر» — باید تا آخر ماه به مستر برسه", "ep", "mix", d(2)),
+        ("Dana Beat", "New beat for the next single — night/city theme, around 140 BPM", "beat", "mix", d(4)),
+        ("Old School Shoot", "Photo session for the single cover — 35mm film, nostalgic tone", "cover", "demo", d(9)),
+        ("Two Of Us", "Collaborative single — feature with a guest artist, first demo ready", "single", "record", d(7)),
+        ("From Zero", "Lead single of the EP — draft verses written, vocals still to record", "single", "demo", d(12)),
+        ("Nothing Else", "Emotional EP cut — piano melody, minimal arrangement", "single", "idea", d(21)),
+        ("03:17", "EP intro — ambient with 3:17 am city room tone", "ep", "idea", d(28)),
+        ("Ye Pesare (Title Track)", "Title track of the Ye Pesare EP — must reach mastering by end of month", "ep", "mix", d(2)),
     ]
     pids = []
     for title, desc, ptype, status, deadline in demo_projects:
@@ -482,16 +493,16 @@ def seed_demo() -> None:
         pids.append(pid)
 
     demo_tasks = [
-        (pids[0], 3, "ادامه‌ی آرایش بیت (ورس دوم)", "اضافه کردن لایه‌های پد و تغییر درام در هوک", "doing", "high", d(1)),
-        (pids[0], 3, "ارسال نسخه‌ی ۲ بیت برای تیم", "", "pending", "normal", d(2)),
-        (pids[1], 4, "طراحی موودبورد شوت", "رنگ‌بندی، لوکیشن، لباس — ارجاع به تم نوستالژی", "done", "normal", d(-1)),
-        (pids[1], 4, "طراحی کاور نهایی", "نسخه‌ی اولیه‌ی کاور با تایپوگرافی فارسی", "pending", "high", d(8)),
-        (pids[2], 2, "ضبط وکال ورس اول", "", "doing", "urgent", d(2)),
-        (pids[2], 3, "میکس دموی نهایی", "قبل از ارسال برای مستر", "pending", "high", d(5)),
-        (pids[3], 2, "نوشتن ورس دوم", "تم «از صفر» — شروع دوباره", "pending", "normal", d(6)),
-        (pids[4], 1, "ایده‌پردازی متن", "", "pending", "low", d(15)),
-        (pids[6], 1, "هماهنگی سشن مستر با استودیو", "رزرو سشن برای مستر نهایی", "doing", "urgent", d(1)),
-        (pids[6], 4, "طراحی پکیج ریلیز", "کاور، بنرهای پلتفرم‌ها، محتوای پرومو", "pending", "high", d(3)),
+        (pids[0], 3, "Finish beat arrangement (verse 2)", "Add pad layers, switch the drums in the hook", "doing", "high", d(1)),
+        (pids[0], 3, "Send beat v2 to the team", "", "pending", "normal", d(2)),
+        (pids[1], 4, "Moodboard for the shoot", "Palette, locations, wardrobe — keep the nostalgic tone", "done", "normal", d(-1)),
+        (pids[1], 4, "Final cover artwork", "First draft with the Latin wordmark", "pending", "high", d(8)),
+        (pids[2], 2, "Record verse one vocals", "", "doing", "urgent", d(2)),
+        (pids[2], 3, "Mix the final demo", "Before it goes out for mastering", "pending", "high", d(5)),
+        (pids[3], 2, "Write verse two", "\"From Zero\" theme — starting over", "pending", "normal", d(6)),
+        (pids[4], 1, "Lyric concepts", "", "pending", "low", d(15)),
+        (pids[6], 1, "Book the mastering session", "Lock the studio slot for final master", "doing", "urgent", d(1)),
+        (pids[6], 4, "Release package design", "Cover, platform banners, promo assets", "pending", "high", d(3)),
     ]
     for project_id, assignee, title, desc, status, prio, deadline in demo_tasks:
         tid = create_task(project_id, title, assignee, desc, prio, deadline)
@@ -499,15 +510,15 @@ def seed_demo() -> None:
             set_task_status(tid, status)
 
     for cat, content in [
-        ("concept", "ترکی «ساعت سه‌ونیم‌بیدار» — بی‌خوابی شهری با ساختار سه‌پاره"),
-        ("beat", "بیت درام‌محور با تمپو ۱۴۰ + اینسِترمنت نوستالژیک دهه‌ی ۸۰"),
-        ("visual", "کاور سیاه‌وسفید با یک نقطه‌ی نئونی — مینیمال و خشن"),
+        ("concept", "\"3:30 Awake\" — urban insomnia as a three-part track structure"),
+        ("beat", "Drum-led beat at 140 BPM with a nostalgic 80s instrument sample"),
+        ("visual", "Black and white cover with one neon accent — minimal and harsh"),
     ]:
         log_idea(1002, cat, content)
 
     for action, detail in [
-        ("seed", "داده‌ی دمو ساخته شد"),
-        ("project", "پروژه «دانا بیت» ساخته شد"),
-        ("task", "تسک «ادامه‌ی آرایش بیت» به Dana داده شد"),
+        ("seed", "Demo workspace seeded"),
+        ("project", "Project \"Dana Beat\" created"),
+        ("task", "Task \"Finish beat arrangement\" assigned to Dana"),
     ]:
         log_activity(1001, action, detail)

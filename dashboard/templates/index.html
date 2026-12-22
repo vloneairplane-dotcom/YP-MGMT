@@ -1,16 +1,16 @@
 <!DOCTYPE html>
-<html lang="fa" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="dark" />
-  <meta name="theme-color" content="#05070f" />
+  <meta name="theme-color" content="#000104" />
   <meta http-equiv="Cache-Control" content="no-cache" />
-  <title>پنل مدیریت · یه پسر</title>
+  <title>Ye Pesare · Crew Ops</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;900&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Vazirmatn:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/css/style.css" />
 </head>
 <body>
@@ -27,12 +27,12 @@
     <nav class="glass topbar">
       <div class="brand">
         <span class="brand-mark">⚡</span>
-        <span class="brand-name">YP<em>·</em>MGMT</span>
+        <span class="brand-name">YE<em>·</em>PESARE</span>
       </div>
       <div class="top-live">
         <span class="live-chip"><span class="dot"></span><span id="updatedAt">—</span></span>
-        <button class="ghost-btn" id="refreshBtn" type="button" title="بروزرسانی">
-          <span class="rico">⟳</span> <span class="rlabel">بروزرسانی</span>
+        <button class="ghost-btn" id="refreshBtn" type="button" title="Refresh">
+          <span class="rico">⟳</span> <span class="rlabel">Refresh</span>
         </button>
       </div>
     </nav>
@@ -41,15 +41,15 @@
     <header class="hero-row">
       <article class="glass hero">
         <div class="brand-chip">⚡ YE PESARE · CREW OPS</div>
-        <h1>پنل مدیریت <span class="grad">تیم</span></h1>
-        <p class="sub">پروژه‌ها، تسک‌ها، تیم و ایده‌ها — همه زنده، همه یک‌جا.</p>
-        <div class="hero-acts"><span class="hint">ساخت پروژه از تلگرام: <code>/new_project</code></span></div>
+        <h1>Team <span class="grad">Management</span> Panel</h1>
+        <p class="sub">Projects, tasks, crew and ideas — all live, all in one place.</p>
+        <div class="hero-acts"><span class="hint">Create a project from Telegram: <code>/new_project</code></span></div>
       </article>
 
       <article class="glass next-deadline" id="nextDeadline">
         <div class="nd-days" id="ndDays">—</div>
         <div class="nd-mid">
-          <div class="nd-label">⏰ نزدیک‌ترین ددلاین</div>
+          <div class="nd-label">⏰ Next deadline</div>
           <div class="nd-title">…</div>
           <div class="nd-when">…</div>
         </div>
@@ -57,64 +57,64 @@
     </header>
 
     <!-- ═══════════ STATS ═══════════ -->
-    <section class="stats-row" aria-label="آمار">
+    <section class="stats-row" aria-label="Statistics">
       <article class="glass stat-card accent-purple"><i class="glow"></i>
         <div class="stat-emoji">📁</div>
         <div class="stat-body">
           <div class="stat-num" id="stProjects" data-v="0">0</div>
-          <div class="stat-label">پروژه فعال</div>
+          <div class="stat-label">Active projects</div>
         </div>
       </article>
       <article class="glass stat-card accent-cyan">
         <div class="stat-emoji">🧩</div>
         <div class="stat-body">
           <div class="stat-num"><span id="stTasksDone" data-v="0">0</span><small> / <span id="stTasks" data-v="0">0</span></small></div>
-          <div class="stat-label">تسک انجام‌شده</div>
+          <div class="stat-label">Tasks done</div>
         </div>
       </article>
       <article class="glass stat-card accent-amber">
         <div class="stat-emoji">⚡</div>
         <div class="stat-body">
           <div class="stat-num" id="stDueSoon" data-v="0">0</div>
-          <div class="stat-label">ددلاین امروز/فردا</div>
+          <div class="stat-label">Due today / tomorrow</div>
         </div>
       </article>
       <article class="glass stat-card accent-red">
         <div class="stat-emoji">⛔</div>
         <div class="stat-body">
           <div class="stat-num" id="stOverdue" data-v="0">0</div>
-          <div class="stat-label">عقب‌افتاده</div>
+          <div class="stat-label">Overdue</div>
         </div>
       </article>
       <article class="glass stat-card accent-pink">
         <div class="stat-emoji">👥</div>
         <div class="stat-body">
           <div class="stat-num" id="stMembers" data-v="0">0</div>
-          <div class="stat-label">عضو تیم</div>
+          <div class="stat-label">Crew members</div>
         </div>
       </article>
       <article class="glass stat-card accent-green">
         <div class="stat-emoji">💡</div>
         <div class="stat-body">
           <div class="stat-num" id="stIdeas" data-v="0">0</div>
-          <div class="stat-label">ایده ثبت‌شده</div>
+          <div class="stat-label">Ideas logged</div>
         </div>
       </article>
     </section>
 
     <!-- net error banner -->
-    <div class="glass net-err" id="netErr" hidden>⚠️ اتصال به سرور قطع شد — خودش تلاش مجدد می‌کنه…</div>
+    <div class="glass net-err" id="netErr" hidden>⚠️ Lost connection to the server — retrying automatically…</div>
 
     <!-- ═══════════ PROJECTS ═══════════ -->
     <section class="glass block" id="boardBlock">
       <div class="block-head">
-        <h2>📁 بورد پروژه‌ها</h2>
+        <h2>📁 Project board</h2>
         <span class="pill" id="projCount">—</span>
       </div>
       <div class="board-tools">
         <div class="chips" id="projectFilters"></div>
         <div class="search glass-inner">
-          <span>🔍</span><input id="searchBox" type="search" placeholder="جست‌وجوی پروژه…" />
+          <span>🔍</span><input id="searchBox" type="search" placeholder="Search projects…" />
         </div>
       </div>
       <div class="projects-grid" id="projectsGrid"></div>
@@ -124,14 +124,14 @@
     <section class="mid-row">
       <article class="glass block">
         <div class="block-head">
-          <h2>🧩 تسک‌های اخیر</h2>
-          <span class="pill">اولویت‌دار</span>
+          <h2>🧩 Recent tasks</h2>
+          <span class="pill">By priority</span>
         </div>
         <ul class="task-list" id="taskList"></ul>
       </article>
       <article class="glass block">
         <div class="block-head">
-          <h2>👥 تیم</h2>
+          <h2>👥 Crew</h2>
           <span class="pill" id="teamCount">—</span>
         </div>
         <ul class="team-list" id="teamList"></ul>
@@ -142,22 +142,22 @@
     <section class="mid-row">
       <article class="glass block">
         <div class="block-head">
-          <h2>💡 ایده‌های اخیر</h2>
-          <span class="pill">ایده‌یاب خودکار</span>
+          <h2>💡 Recent ideas</h2>
+          <span class="pill">Auto idea engine</span>
         </div>
         <ul class="idea-list" id="ideaList"></ul>
       </article>
       <article class="glass block">
         <div class="block-head">
-          <h2>🕓 فعالیت اخیر</h2>
-          <span class="pill">زنده</span>
+          <h2>🕓 Recent activity</h2>
+          <span class="pill">Live</span>
         </div>
         <ul class="activity-list" id="activityList"></ul>
       </article>
     </section>
 
     <footer class="foot">
-      Ye Pesare · Glass Panel — ساخته‌شده برای تیم 🤍
+      Ye Pesare · Glass Panel — built for the crew 🤍
       <span class="mono">Telegram Bot + Live Dashboard</span>
     </footer>
   </main>
